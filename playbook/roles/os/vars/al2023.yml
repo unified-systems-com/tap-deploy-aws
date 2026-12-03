@@ -1,0 +1,2 @@
+os_packages: [docker, screen, git]
+os_ssm_packages: [amazon-ssm-agent, ec2-instance-connect]

@@ -1,0 +1,16 @@
+# The scoped container-credentials service (req-tap-aws-secrets, req-tap-aws-first-boot step 4).
+#
+# PENDING tap#1499. Design constraint found while writing this role: the AWS SDKs accept an
+# http:// AWS_CONTAINER_CREDENTIALS_FULL_URI only on loopback or the ECS/EKS link-local addresses
+# (169.254.170.2, 169.254.170.23). So the service cannot simply listen on the bridge gateway: either
+# the host DNATs 169.254.170.2:80 from the app containers' network to a host-side listener (the ECS
+# agent's design: route_localnet on the bridge plus a PREROUTING rule), or a sidecar in each app
+# container's network namespace forwards 127.0.0.1 to a host unix socket. The service assumes the
+# app secrets role with the instance profile (`sts:AssumeRole`), and checks the bearer token the
+# containers present (AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE, a per-start random token on /run).
+# Which shape, and where its code lives (here as a host tool, or in tap), is settled in tap#1499.
+- name: Refuse while the container-credentials service is pending
+  ansible.builtin.fail:
+    msg: >-
+      The scoped container-credentials service is not built yet (PENDING tap#1499). Without it the app
+      containers have no AWS identity under imds.containers=denied, and Secrets Manager pointers cannot resolve.

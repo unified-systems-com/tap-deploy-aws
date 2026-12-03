@@ -1,0 +1,4 @@
+# Unverified on the AL2027 preview image: package names assumed equal to AL2023's until the first
+# sandbox run checks them (the playbook checks, it does not assume, req-tap-aws-shape).
+os_packages: [docker, screen, git]
+os_ssm_packages: [amazon-ssm-agent, ec2-instance-connect]

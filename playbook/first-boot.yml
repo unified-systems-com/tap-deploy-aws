@@ -1,0 +1,33 @@
+# First boot, run locally by user-data at the pinned deploy commit (req-tap-aws-first-boot).
+# Order is the spec's; each step is recorded in the update journal.
+# PENDING tap#1475 (phase 4): the update journal itself. Steps log to tap_deploy_state until then.
+- name: TAP box first boot
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    tap_run_id: "first-boot-{{ tap_deploy_commit[:12] }}"
+  pre_tasks:
+    - name: Take the host execution lock before any other task (req-tap-aws-host-config-4)
+      ansible.builtin.include_role:
+        name: host_lock
+        tasks_from: acquire
+  roles:
+    - role: declaration          # 1. validate; undeclared or invalid stops here
+      vars:
+        tap_declaration_source: "{{ tap_incoming_declaration }}"
+    - role: data_volume          # 2. format only when blank; refuse a foreign filesystem
+    - role: os                   # 3. engine, agents, packages (the one OS-specific role)
+    - role: compose              # 3. pinned Compose plugin
+    - role: secrets_source       # 3. aws-secrets-source, pinned and hash-locked (PENDING tap#1499)
+    - role: sshd_local           # 3. localhost-only sshd for the ssm channel
+    - role: creds_endpoint       # 4. scoped container credentials before the fetch (PENDING tap#1499)
+    - role: boot_record          # 5. fetch, verify, keep; pointer envelopes (PENDING tap#1512, tap#1498)
+    - role: stack                # 6-9. bootstrap password, compose, systemd, start, gate
+      vars:
+        tap_first_boot: true
+  post_tasks:
+    - name: Release the host execution lock
+      ansible.builtin.include_role:
+        name: host_lock
+        tasks_from: release

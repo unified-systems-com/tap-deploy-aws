@@ -1,0 +1,493 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/unified-systems-com/tap-deploy-aws/schema/declaration.schema.json",
+  "title": "TAP box declaration",
+  "description": "Every operational choice for one TAP box (req-tap-aws-declaration). Validated by the CLI before plan and by the box at every start and before every state-changing play. Holds choices, never secret values: it names where each secret lives. No field has a default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "release",
+    "os",
+    "image_registry",
+    "boot_record",
+    "secrets",
+    "access",
+    "hostname",
+    "tls",
+    "backup",
+    "kms",
+    "imds",
+    "fips",
+    "updates"
+  ],
+  "properties": {
+    "release": {
+      "description": "What the box runs. PENDING req-tap-aws-release (one release manifest digest): until release manifests ship, the image digests are named here directly.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "images"
+      ],
+      "properties": {
+        "images": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "web",
+            "db",
+            "nginx"
+          ],
+          "properties": {
+            "web": {
+              "$ref": "#/$defs/image_ref"
+            },
+            "db": {
+              "$ref": "#/$defs/image_ref"
+            },
+            "nginx": {
+              "$ref": "#/$defs/image_ref"
+            }
+          }
+        }
+      }
+    },
+    "os": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "release",
+        "architecture"
+      ],
+      "properties": {
+        "release": {
+          "enum": [
+            "al2027",
+            "al2023"
+          ]
+        },
+        "architecture": {
+          "enum": [
+            "x86_64",
+            "arm64"
+          ]
+        }
+      }
+    },
+    "image_registry": {
+      "description": "Where images are pulled from (req-tap-aws-registry). credential: a Secrets Manager name for a private non-ECR registry, or null for a public registry or ECR.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "credential"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "pattern": "^[a-z0-9.-]+(:[0-9]+)?$"
+        },
+        "credential": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9/_+=.@-]+$"
+        }
+      }
+    },
+    "boot_record": {
+      "description": "The customer's boot record (req-tap-aws-boot-record): repository, path, a 40-hex commit and the record's canonical sha256; credential names a Secrets Manager token for a private repository, or null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo_url",
+        "path",
+        "commit",
+        "sha256",
+        "credential"
+      ],
+      "properties": {
+        "repo_url": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/-]+\\.boot\\.json$"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "credential": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9/_+=.@-]+$"
+        }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prefix",
+        "entries"
+      ],
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9/_+=.@-]+/$"
+        },
+        "entries": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9/_+=.@-]+$"
+          }
+        }
+      }
+    },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channels",
+        "break_glass"
+      ],
+      "properties": {
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "ssm",
+              "ssh",
+              "teleport"
+            ]
+          }
+        },
+        "break_glass": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "trusted_principal_arns",
+            "require_mfa"
+          ],
+          "properties": {
+            "trusted_principal_arns": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^arn:aws(-us-gov|-cn)?:(iam|sts)::[0-9]{12}:.+$"
+              }
+            },
+            "require_mfa": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "hostname": {
+      "type": "string",
+      "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$"
+    },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "terminator",
+        "backend",
+        "certificate"
+      ],
+      "properties": {
+        "mode": {
+          "const": "external-terminator"
+        },
+        "terminator": {
+          "const": "terraform-alb"
+        },
+        "backend": {
+          "const": "tls-self-issued"
+        },
+        "certificate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "existing_arn",
+            "request"
+          ],
+          "properties": {
+            "existing_arn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^arn:aws(-us-gov|-cn)?:acm:"
+            },
+            "request": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "backup": {
+      "description": "Dump and snapshot policy (req-tap-aws-backup). Declared now; PENDING phase 3 (tap#1474): the first pass does not act on it yet.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dump",
+        "snapshots"
+      ],
+      "properties": {
+        "dump": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cadence",
+            "keep"
+          ],
+          "properties": {
+            "cadence": {
+              "enum": [
+                "daily"
+              ]
+            },
+            "keep": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "snapshots": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cadence",
+            "retention_days",
+            "vault_lock",
+            "cross_account_copy"
+          ],
+          "properties": {
+            "cadence": {
+              "enum": [
+                "daily"
+              ]
+            },
+            "retention_days": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "vault_lock": {
+              "enum": [
+                "governance",
+                "compliance"
+              ]
+            },
+            "cross_account_copy": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{12}$"
+            }
+          }
+        }
+      }
+    },
+    "kms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "key_arn"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "aws-managed",
+            "customer"
+          ]
+        },
+        "key_arn": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^arn:aws(-us-gov|-cn)?:kms:"
+        }
+      }
+    },
+    "imds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "containers"
+      ],
+      "properties": {
+        "containers": {
+          "enum": [
+            "denied",
+            "allowed"
+          ]
+        }
+      }
+    },
+    "fips": {
+      "type": "boolean"
+    },
+    "updates": {
+      "description": "Host patching (req-tap-aws-os-update). Declared now; PENDING phase 4 (tap#1475).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "patch_window",
+        "reboot_policy",
+        "live_patching"
+      ],
+      "properties": {
+        "patch_window": {
+          "type": "string",
+          "pattern": "^(mon|tue|wed|thu|fri|sat|sun) [0-2][0-9]:[0-5][0-9]Z$"
+        },
+        "reboot_policy": {
+          "enum": [
+            "in-window",
+            "never-automatic"
+          ]
+        },
+        "live_patching": {
+          "type": "boolean"
+        }
+      }
+    },
+    "logs": {
+      "not": {},
+      "description": "Not accepted yet: arrives with structured logs leaving the box (Issue# 1521 - tap)."
+    },
+    "restore_test": {
+      "not": {},
+      "description": "Not accepted yet: arrives with scheduled restore testing (Issue# 1525 - tap)."
+    },
+    "egress": {
+      "not": {},
+      "description": "Not accepted yet: arrives with per-plugin declared egress (Issue# 1528 - tap)."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "kms"
+        ],
+        "properties": {
+          "kms": {
+            "properties": {
+              "mode": {
+                "const": "aws-managed"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "kms": {
+            "properties": {
+              "key_arn": {
+                "type": "null"
+              }
+            }
+          },
+          "backup": {
+            "properties": {
+              "snapshots": {
+                "properties": {
+                  "cross_account_copy": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "kms": {
+            "properties": {
+              "key_arn": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "tls.certificate names exactly one source.",
+      "if": {
+        "required": [
+          "tls"
+        ]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {
+              "tls": {
+                "properties": {
+                  "certificate": {
+                    "properties": {
+                      "existing_arn": {
+                        "type": "string"
+                      },
+                      "request": {
+                        "const": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "tls": {
+                "properties": {
+                  "certificate": {
+                    "properties": {
+                      "existing_arn": {
+                        "type": "null"
+                      },
+                      "request": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "image_ref": {
+      "type": "string",
+      "pattern": "^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$"
+    }
+  }
+}

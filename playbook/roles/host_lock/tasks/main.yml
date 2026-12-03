@@ -1,0 +1,3 @@
+- name: The host_lock role is used through tasks_from acquire / release
+  ansible.builtin.fail:
+    msg: "include host_lock with tasks_from: acquire or release"

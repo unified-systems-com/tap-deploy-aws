@@ -1,0 +1,76 @@
+# Managed by tap-deploy-aws: the box's production runtime definition (req-tap-aws-runtime). Rendered
+# from the last-applied declaration by every play; never edited on the box.
+# Differs from the reference compose (rampart-20x-playground-tap deploy/compose.yml) only in the ways
+# the spec's table names: random bootstrap password, production profile, state on the data volume,
+# gunicorn behind the edge, Postgres unpublished, restart on failure under one systemd unit,
+# read-only root on the app containers, and the shipped tap-db configuration unchanged.
+name: tap
+services:
+  db:
+    image: {{ decl.release.images.db }}
+    pull_policy: never
+    restart: on-failure
+    env_file: [{{ tap_data_mount }}/box/bootstrap-db.env]
+    environment:
+      POSTGRES_DB: tap
+      POSTGRES_USER: tap
+    volumes:
+      - {{ tap_data_mount }}/postgres:/var/lib/postgresql/data
+    # From the reference compose, unchanged.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tap -d tap"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  web:
+    image: {{ decl.release.images.web }}
+    pull_policy: never
+    restart: on-failure
+    labels:
+      tap.role: app          # plays act on this label, never on the service name (req-tap-aws-runtime-7)
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    env_file: [{{ tap_data_mount }}/box/bootstrap-db.env]
+    environment:
+      TAP_INSTALLATION_DIR: /var/lib/tap/installation
+      TAP_FIRST_ADMIN_LINK: none          # req-tap-bake-initializer-10: the first admin comes from the IdP
+      TAP_SERVE_PROFILE: production
+      DEBUG: "false"
+      TAP_BOOT_PROFILE: {{ tap_record_id }}
+      TAP_BASE_URL: https://{{ decl.hostname }}
+      TAP_PASSKEY_ORIGIN: https://{{ decl.hostname }}
+      CSRF_TRUSTED_ORIGINS: https://{{ decl.hostname }}
+      ALLOWED_HOSTS: {{ decl.hostname }}
+      TAP_SECRETS_ROOT: /run/tap-secrets
+      TAP_FILES_ROOT: /var/lib/tap/files
+      TAP_PLUGIN_DATA_ROOT: /var/lib/tap/plugin-data
+      # PENDING tap#503: the trusted-proxy fact (TAP_SECURE_PROXY_SSL_HEADER and gunicorn's
+      # forwarded_allow_ips) derived once, from the edge, not set here twice.
+      # PENDING tap#1499: AWS_CONTAINER_CREDENTIALS_FULL_URI and AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE.
+    volumes:
+      - {{ tap_data_mount }}/installation:/var/lib/tap/installation
+      - {{ tap_data_mount }}/files:/var/lib/tap/files
+      - {{ tap_data_mount }}/plugin-data:/var/lib/tap/plugin-data
+      - {{ tap_data_mount }}/logs:/app/logs
+      - {{ tap_data_mount }}/box/boot/{{ tap_record_id }}.boot.json:/app/boot/{{ tap_record_id }}.boot.json:ro
+      # PENDING tap#1499: the one writable package path pre-boot installs the record's plugins into.
+    tmpfs:
+      - /run/tap-gunicorn:size=4m,mode=1777   # as today (req-tap-bake-immutable-env-1)
+      - /run/tap-secrets:mode=0700            # pointer envelopes only, regenerated every start (PENDING tap#1498)
+      - /tmp
+
+  nginx:
+    # PENDING the tap-nginx image (req-tap-aws-tls-edge, D2): not yet built or published. Its
+    # listening port, the self-issued backend certificate it mints into tls/, and the health path
+    # ({{ tap_nginx_health_path }}) are this image's to define.
+    image: {{ decl.release.images.nginx }}
+    pull_policy: never
+    restart: on-failure
+    depends_on: [web]
+    ports:
+      - "443:8443"
+    volumes:
+      - {{ tap_data_mount }}/tls:/var/lib/tap-nginx/tls

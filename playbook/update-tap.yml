@@ -1,0 +1,46 @@
+# TAP-Update (deploy update-tap): pushed by the pipeline over the declared channel, at a new pinned
+# deploy commit, with a new declaration (req-tap-aws-app-update).
+# First pass: validate, pull the new images by digest, re-render the runtime, restart, gate.
+# PENDING tap#1475 (phase 4): the pre-update dump, the update journal, rollback and the maintenance page.
+- name: TAP update
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    tap_run_id: "update-{{ tap_deploy_commit[:12] }}-{{ ansible_date_time.epoch }}"
+  pre_tasks:
+    - name: Take the host execution lock before any other task (req-tap-aws-host-config-4)
+      ansible.builtin.include_role:
+        name: host_lock
+        tasks_from: acquire
+    - name: Hand the host the declaration under review (validated by the declaration role next)
+      ansible.builtin.copy:
+        src: "{{ tap_pushed_declaration_local }}"
+        dest: "{{ tap_pushed_declaration }}"
+        owner: root
+        group: root
+        mode: "0600"
+    # git module cannot fetch a bare commit at depth 1 and detach to it; the CLI pins the commit.
+    - name: Check out the pinned deploy commit on the host  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: "git -C {{ tap_deploy_src }} fetch -q --depth 1 origin {{ tap_deploy_commit }}"
+      changed_when: false
+    - name: Detach to the pinned commit  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: "git -C {{ tap_deploy_src }} checkout -q --detach {{ tap_deploy_commit }}"
+      changed_when: false
+  roles:
+    - role: declaration
+      vars:
+        tap_declaration_source: "{{ tap_pushed_declaration }}"
+    - role: data_volume
+    - role: compose
+    - role: boot_record
+    - role: stack
+      vars:
+        tap_first_boot: false
+  post_tasks:
+    - name: Release the host execution lock
+      ansible.builtin.include_role:
+        name: host_lock
+        tasks_from: release

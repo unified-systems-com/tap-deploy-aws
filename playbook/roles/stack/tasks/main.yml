@@ -1,0 +1,81 @@
+# The production runtime (req-tap-aws-runtime) and first boot steps 6-9 (req-tap-aws-first-boot).
+- name: Refuse while the health gate's time is undeclared
+  ansible.builtin.fail:
+    msg: "tap_health_gate_seconds is not set in this deploy release; it is a limit the maintainer approves."
+  when: tap_health_gate_seconds is none
+
+- name: Refuse host networking under imds.containers denied (req-tap-aws-imds-4)
+  ansible.builtin.assert:
+    that: "'network_mode: host' not in lookup('ansible.builtin.template', 'compose.yml.j2')"
+    fail_msg: "The runtime definition puts a container on host networking; refused under imds.containers=denied."
+  when: decl.imds.containers == 'denied'
+
+- name: Create the runtime directory
+  ansible.builtin.file:
+    path: "{{ tap_runtime_dir }}"
+    state: directory
+    mode: "0700"
+
+# Step 6: the bootstrap database password, from the kernel's CSPRNG, in a root-only file on the data
+# volume. The initializer re-keys the database away from it on first activation.
+# PENDING sandbox check (req-tap-aws-first-boot-3): emptying the file after activation, once the
+# initializer is confirmed not to read DATABASE_URL's bootstrap value on later starts.
+- name: Generate the bootstrap database password once
+  ansible.builtin.shell: |
+    set -euo pipefail
+    f={{ tap_data_mount }}/box/bootstrap-db.env
+    [ -e "$f" ] && exit 0
+    umask 077
+    pw=$(head -c 32 /dev/urandom | base64 | tr -d '/+=\n')
+    printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgres://tap:%s@db:5432/tap\n' "$pw" "$pw" > "$f"
+    echo created
+  args:
+    executable: /bin/bash
+  register: tap_bootstrap_pw
+  changed_when: "'created' in tap_bootstrap_pw.stdout"
+  no_log: true
+
+- name: Render the runtime definition
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ tap_runtime_dir }}/compose.yml"
+    mode: "0600"
+  register: tap_compose
+
+- name: Install the stack's systemd unit (the only way the stack starts)
+  ansible.builtin.template:
+    src: tap-stack.service.j2
+    dest: /etc/systemd/system/tap-stack.service
+    mode: "0644"
+  register: tap_unit
+
+- name: Pull the release's images by digest (the only network pull; Compose never pulls)
+  ansible.builtin.command:
+    argv: [docker, pull, "{{ item }}"]
+  loop:
+    - "{{ decl.release.images.db }}"
+    - "{{ decl.release.images.web }}"
+    - "{{ decl.release.images.nginx }}"
+  register: tap_pull
+  changed_when: "'Downloaded newer image' in tap_pull.stdout"
+
+- name: Start (or restart) the stack through its unit
+  ansible.builtin.systemd_service:
+    name: tap-stack.service
+    enabled: true
+    state: "{{ 'restarted' if (tap_compose is changed or tap_unit is changed or tap_pull is changed) else 'started' }}"
+    daemon_reload: true
+
+# Step 8's staged queue (req-tap-aws-runtime-8). PENDING tap#1488: the stage lever, the preflight
+# queue and the stage-3 trigger. Until it lands the entrypoint starts the whole queue supervisor
+# before boot, as built.
+- name: Wait for TAP to report ready (the start's health gate)
+  ansible.builtin.command:
+    argv: [docker, compose, -f, "{{ tap_runtime_dir }}/compose.yml", exec, -T, web, python, manage.py, health, --set, readiness, --json]
+  register: tap_health
+  until: tap_health.rc == 0
+  retries: "{{ (tap_health_gate_seconds | int) // 10 }}"
+  delay: 10
+  changed_when: false
+
+# PENDING tap#1488: fire and confirm stage 3 here, after the gate.

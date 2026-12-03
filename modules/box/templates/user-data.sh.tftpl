@@ -1,0 +1,52 @@
+#!/bin/bash
+# TAP box bootstrap (req-tap-aws-provision, req-tap-aws-host-config-1).
+#
+# A bootstrap, not a configuration: it installs a pinned, hash-checked ansible-core into a virtual
+# environment and runs the first-boot play once, at one pinned commit of the deploy repository. It
+# carries NO secret: anyone with ec2:DescribeInstanceAttribute, or any process that reaches IMDS,
+# can read it. Terraform ignores later changes to it (ignore_changes = [user_data]).
+set -euo pipefail
+umask 077
+
+DEPLOY_REPO_URL='${deploy_repo_url}'
+DEPLOY_COMMIT='${deploy_commit}'
+SRC=/opt/tap-deploy/src
+VENV=/opt/tap-deploy/ansible
+INCOMING=/var/lib/tap-deploy/incoming-declaration.json
+LOG=/var/log/tap-deploy-first-boot.log
+
+exec > >(tee -a "$LOG") 2>&1
+echo "[tap-bootstrap] deploy commit $DEPLOY_COMMIT"
+
+case "$DEPLOY_COMMIT" in
+  *[!0-9a-f]*|'') echo "[tap-bootstrap] refusing: deploy commit is not 40-hex"; exit 1 ;;
+esac
+[ "$${#DEPLOY_COMMIT}" -eq 40 ] || { echo "[tap-bootstrap] refusing: deploy commit is not 40-hex"; exit 1; }
+
+# git and a Python new enough for ansible-core's controller floor. Which package carries it differs
+# by release; the OS role owns every later OS-specific step.
+. /etc/os-release
+case "$VERSION_ID" in
+  2023*) PY_PKG=python3.12; PY=python3.12 ;;
+  *)     PY_PKG=python3;    PY=python3 ;;
+esac
+dnf -y install git "$PY_PKG" >/dev/null
+
+install -d -m 0700 /var/lib/tap-deploy /opt/tap-deploy
+echo '${declaration_json_b64}' | base64 -d > "$INCOMING"
+chmod 0600 "$INCOMING"
+
+rm -rf -- "$SRC"
+git init -q "$SRC"
+git -C "$SRC" remote add origin "$DEPLOY_REPO_URL"
+git -C "$SRC" fetch -q --depth 1 origin "$DEPLOY_COMMIT"
+git -C "$SRC" checkout -q --detach FETCH_HEAD
+[ "$(git -C "$SRC" rev-parse HEAD)" = "$DEPLOY_COMMIT" ] || { echo "[tap-bootstrap] refusing: fetched HEAD is not the pinned commit"; exit 1; }
+
+"$PY" -m venv "$VENV"
+"$VENV/bin/pip" install -q --require-hashes --no-deps -r "$SRC/bootstrap/requirements.txt"
+
+# The first-boot play takes the host execution lock before its first task (req-tap-aws-host-config-4).
+cd "$SRC/playbook"
+"$VENV/bin/ansible-playbook" -i localhost, -c local first-boot.yml \
+  -e "tap_incoming_declaration=$INCOMING" -e "tap_deploy_commit=$DEPLOY_COMMIT" -e "tap_deploy_src=$SRC"

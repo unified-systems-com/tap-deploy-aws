@@ -1,0 +1,16 @@
+# The Docker Compose plugin (req-tap-aws-runtime-6): one pinned release, checked against its
+# published checksum; not packaged in the Amazon Linux repositories.
+- name: Create the engine's CLI plugin directory
+  ansible.builtin.file:
+    path: /usr/libexec/docker/cli-plugins
+    state: directory
+    mode: "0755"
+
+- name: Install the pinned Compose plugin, checked against its published checksum
+  ansible.builtin.get_url:
+    url: "https://github.com/docker/compose/releases/download/{{ compose_version }}/docker-compose-linux-{{ ansible_architecture }}"
+    dest: /usr/libexec/docker/cli-plugins/docker-compose
+    checksum: "sha256:{{ compose_sha256[ansible_architecture] }}"
+    mode: "0755"
+    owner: root
+    group: root

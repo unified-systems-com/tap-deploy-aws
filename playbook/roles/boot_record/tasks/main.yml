@@ -1,0 +1,73 @@
+# Fetch, verify and keep the customer's boot record (req-tap-aws-boot-record, first boot step 5).
+# The fetch is TAP's own stage-0 (tap/boot_pointer.py) run inside the release's app image, so nothing
+# of TAP is installed on the host.
+#
+# PENDING tap#1512: stage-0's standalone mode (repository + path + commit, no [[boot.records]]
+# manifest) and the in-memory credential for a private repository. Until it lands this role uses
+# stage-0's current pointer grammar, which needs the record at boot/<id>.boot.json in a repository
+# whose manifest declares it, and refuses a private record (boot_record.credential set).
+- name: Name the record
+  ansible.builtin.set_fact:
+    tap_record_id: "{{ decl.boot_record.path | basename | regex_replace('\\.boot\\.json$', '') }}"
+
+- name: Refuse a private record until stage-0 resolves its token in memory (PENDING tap#1512)
+  ansible.builtin.fail:
+    msg: >-
+      boot_record.credential is set ({{ decl.boot_record.credential }}), but stage-0 cannot yet resolve a
+      Secrets Manager token in memory (PENDING tap#1512). Writing the token to disk is not an option.
+  when: decl.boot_record.credential is not none
+
+- name: Refuse a record path stage-0's current grammar cannot express (PENDING tap#1512)
+  ansible.builtin.fail:
+    msg: "boot_record.path must be boot/<id>.boot.json until stage-0's standalone mode lands (PENDING tap#1512)."
+  when: decl.boot_record.path != 'boot/' ~ tap_record_id ~ '.boot.json'
+
+- name: Fetch the record with stage-0 inside the app image
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - -v
+      - "{{ tap_data_mount }}/staging:/stage"
+      - --entrypoint
+      - python
+      - "{{ decl.release.images.web }}"
+      - -m
+      - tap.boot_pointer
+      - "git+{{ decl.boot_record.repo_url }}@{{ decl.boot_record.commit }}#{{ tap_record_id }}@sha256:{{ decl.boot_record.sha256 }}"
+      - --out
+      - /stage/boot
+  changed_when: true
+
+- name: Verify the fetched record's canonical digest and scan it, inside the app image
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network=none
+      - -v
+      - "{{ tap_data_mount }}/staging/boot:/r:ro"
+      - -v
+      - "{{ tap_deploy_src }}/tools:/t:ro"
+      - --entrypoint
+      - python
+      - "{{ decl.release.images.web }}"
+      - /t/record_check.py
+      - "/r/{{ tap_record_id }}.boot.json"
+      - "{{ decl.boot_record.sha256 }}"
+  changed_when: false
+
+- name: Keep the verified copy (bind-mounted read-only into the app containers)
+  ansible.builtin.copy:
+    src: "{{ tap_data_mount }}/staging/boot/{{ tap_record_id }}.boot.json"
+    dest: "{{ tap_data_mount }}/box/boot/{{ tap_record_id }}.boot.json"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+
+# PENDING tap#1498: the record's secrets section and the pointer envelopes generated from it into
+# /run/tap-secrets at every start (data empty; metadata.source and source_ref). The stack's start
+# script writes them once the section's format lands; until then no envelope is written.

@@ -1,0 +1,4 @@
+- name: Stop this run's lock holder (releases the lock)
+  ansible.builtin.systemd_service:
+    name: "tap-deploy-lock-{{ tap_run_id | regex_replace('[^A-Za-z0-9-]', '-') }}.service"
+    state: stopped

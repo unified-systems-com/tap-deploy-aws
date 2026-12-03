@@ -1,0 +1,21 @@
+# Managed by tap-deploy-aws: the only way the TAP stack starts (req-tap-aws-runtime).
+[Unit]
+Description=TAP stack
+Requires=docker.service var-lib-tap.mount
+After=docker.service var-lib-tap.mount network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Refuse to start when the data volume is not a separate mount, the last-applied declaration is
+# invalid, or the kept record no longer matches its declared digest (req-tap-aws-shape-4,
+# -data-volume-1, -boot-record-2).
+ExecStartPre=/usr/bin/findmnt --mountpoint {{ tap_data_mount }}
+ExecStartPre={{ tap_ansible_venv }}/bin/python {{ tap_deploy_src }}/tools/validate_declaration.py {{ tap_deploy_src }}/schema/declaration.schema.json {{ tap_data_mount }}/box/declaration.json
+ExecStartPre=/usr/bin/docker run --rm --network=none -v {{ tap_data_mount }}/box/boot:/r:ro -v {{ tap_deploy_src }}/tools:/t:ro --entrypoint python {{ decl.release.images.web }} /t/record_check.py /r/{{ tap_record_id }}.boot.json {{ decl.boot_record.sha256 }}
+ExecStart=/usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml up -d --wait
+ExecStop=/usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml down
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+# aws-secrets-source (req-tap-aws-secrets, -secrets-6): installed before boot, at the version this
+# deploy release pins, hash-locked, into the app container's writable package path. Never baked into
+# any image. Installed by running the release's own app image (TAP's own tooling, inside the
+# container), so the host gets no TAP or plugin Python.
+#
+# PENDING tap#1499: the writable package path the app container reads at start, and the wheel-lane
+# release of aws-secrets-source. Until both exist this role refuses, rather than silently skipping.
+- name: Refuse while the aws-secrets-source pin is pending
+  ansible.builtin.fail:
+    msg: >-
+      aws-secrets-source is not pinned in this deploy release yet (PENDING tap#1499: no wheel-lane
+      release, and the app container's writable package path is not defined). Secrets cannot resolve.
+  when: aws_secrets_source_version == 'PENDING' or aws_secrets_source_requirements == 'PENDING'
+
+- name: Install aws-secrets-source into the writable package path, hash-locked
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network=bridge
+      - -v
+      - "{{ tap_data_mount }}/staging/pkgs:/target"
+      - -v
+      - "{{ tap_deploy_src }}/{{ aws_secrets_source_requirements }}:/req.txt:ro"
+      - --entrypoint
+      - uv
+      - "{{ decl.release.images.web }}"
+      - pip
+      - install
+      - --require-hashes
+      - --no-deps
+      - --target
+      - /target
+      - -r
+      - /req.txt
+  changed_when: true

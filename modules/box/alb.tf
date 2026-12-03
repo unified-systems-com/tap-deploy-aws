@@ -1,0 +1,99 @@
+# req-tap-aws-tls: an internal ALB holds the ACM certificate and re-encrypts to tap-nginx on the box,
+# which serves a key it mints for itself at every start (tls.backend = tls-self-issued). Nothing is
+# exported and nothing is installed on the box.
+
+resource "aws_acm_certificate" "this" {
+  count             = var.tls.certificate.request ? 1 : 0
+  domain_name       = var.hostname
+  validation_method = "DNS"
+  key_algorithm     = "EC_secp384r1" # P-384 (tap#1492)
+  tags              = merge(local.tags, { Name = var.hostname })
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# Waits until the validation record (output acm_validation_records) exists in the public zone the
+# customer controls. The module does not write that record: the zone is the customer's.
+resource "aws_acm_certificate_validation" "this" {
+  count           = var.tls.certificate.request ? 1 : 0
+  certificate_arn = aws_acm_certificate.this[0].arn
+}
+
+locals {
+  certificate_arn = var.tls.certificate.request ? aws_acm_certificate_validation.this[0].certificate_arn : var.tls.certificate.existing_arn
+}
+
+resource "aws_lb" "this" {
+  name                       = "${var.name_prefix}-alb"
+  internal                   = true
+  load_balancer_type         = "application"
+  security_groups            = [aws_security_group.alb.id]
+  subnets                    = var.network.alb_subnet_ids
+  drop_invalid_header_fields = true
+  tags                       = local.tags
+}
+
+resource "aws_lb_target_group" "box" {
+  name        = "${var.name_prefix}-box"
+  port        = 443
+  protocol    = "HTTPS"
+  vpc_id      = var.network.vpc_id
+  target_type = "instance"
+  tags        = local.tags
+
+  health_check {
+    protocol = "HTTPS"
+    path     = local.alb_health_path
+    matcher  = "200"
+  }
+}
+
+resource "aws_lb_target_group_attachment" "box" {
+  target_group_arn = aws_lb_target_group.box.arn
+  target_id        = aws_instance.box.id
+  port             = 443
+}
+
+resource "aws_lb_listener" "https" {
+  load_balancer_arn = aws_lb.this.arn
+  port              = 443
+  protocol          = "HTTPS"
+  # FIPS policy when fips is declared: TLS terminates in AWS-LC (req-tap-aws-tls).
+  ssl_policy      = var.fips ? "ELBSecurityPolicy-TLS13-1-2-FIPS-2023-04" : "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn = local.certificate_arn
+  tags            = local.tags
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.box.arn
+  }
+}
+
+# The hostname resolves only inside the VPC.
+resource "aws_route53_zone" "private" {
+  count = var.private_zone.create ? 1 : 0
+  name  = var.hostname
+  tags  = local.tags
+
+  vpc {
+    vpc_id = var.network.vpc_id
+  }
+}
+
+locals {
+  zone_id = var.private_zone.create ? aws_route53_zone.private[0].zone_id : var.private_zone.existing_zone_id
+}
+
+resource "aws_route53_record" "hostname" {
+  zone_id = local.zone_id
+  name    = var.hostname
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.this.dns_name
+    zone_id                = aws_lb.this.zone_id
+    evaluate_target_health = false
+  }
+}

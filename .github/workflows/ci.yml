@@ -1,0 +1,40 @@
+# Lint the deploy code on every pull request (req-tap-aws-pipeline, "Testing the deploy code").
+# First pass: terraform fmt + validate, ansible-lint, the CLI and tools compile, and the declaration
+# validator's cases. tflint, trivy and the sandbox end-to-end on release tags arrive with X2 (tap#1473).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  TERRAFORM_VERSION: 1.12.2
+  TERRAFORM_SHA256: 1eaed12ca41fcfe094da3d76a7e9aa0639ad3409c43be0103ee9f5a1ff4b7437
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - name: Install terraform, checked against its published checksum
+        run: |
+          curl -fsSLo tf.zip "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          echo "${TERRAFORM_SHA256}  tf.zip" | sha256sum -c -
+          unzip -q tf.zip terraform -d "$RUNNER_TEMP/bin" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: terraform fmt
+        run: terraform fmt -recursive -check -diff
+      - name: terraform validate
+        working-directory: examples/sandbox
+        run: terraform init -backend=false -input=false && terraform validate
+      - name: ansible-lint
+        working-directory: playbook
+        run: uvx --from ansible-lint==25.11.0 ansible-lint --offline first-boot.yml update-tap.yml roles/
+      - name: CLI and tools compile
+        run: python3 -m py_compile cli/deploy tools/*.py
+      - name: Declaration validator cases
+        run: uv run --no-project --with jsonschema==4.25.1 --with pytest==8.4.2 pytest -q tests
