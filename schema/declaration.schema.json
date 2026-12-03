@@ -112,8 +112,9 @@
           "pattern": "^https://[^\\s]+$"
         },
         "path": {
+          "description": "The record's path inside the repository: relative, no '..', ending .boot.json.",
           "type": "string",
-          "pattern": "^[A-Za-z0-9._/-]+\\.boot\\.json$"
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[A-Za-z0-9._/-]+\\.boot\\.json$"
         },
         "commit": {
           "type": "string",

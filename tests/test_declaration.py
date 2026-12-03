@@ -60,3 +60,14 @@ def test_aws_managed_key_with_cross_account_copy_is_refused():
 def test_certificate_names_exactly_one_source():
     found = _check(lambda d: d["tls"]["certificate"].__setitem__("existing_arn", "arn:aws-us-gov:acm:us-gov-west-1:000000000000:certificate/x"))
     assert found
+
+
+@pytest.mark.parametrize("path", ["/etc/x.boot.json", "../x.boot.json", "a/../x.boot.json", "x.json"])
+def test_record_path_is_relative_and_a_boot_record(path):
+    found = _check(lambda d: d["boot_record"].__setitem__("path", path))
+    assert any(p.startswith("boot_record/path") for p in found)
+
+
+@pytest.mark.parametrize("path", ["x1.boot.json", "records/x1.boot.json"])
+def test_record_path_accepts_relative_paths(path):
+    assert _check(lambda d: d["boot_record"].__setitem__("path", path)) == []

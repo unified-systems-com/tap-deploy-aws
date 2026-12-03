@@ -2,32 +2,62 @@
 # The fetch is TAP's own stage-0 (tap/boot_pointer.py) run inside the release's app image, so nothing
 # of TAP is installed on the host.
 #
-# PENDING tap#1512: stage-0's standalone mode (repository + path + commit, no [[boot.records]]
-# manifest) and the in-memory credential for a private repository. Until it lands this role uses
-# stage-0's current pointer grammar, which needs the record at boot/<id>.boot.json in a repository
-# whose manifest declares it, and refuses a private record (boot_record.credential set).
+# Stage-0 standalone mode (tap#1512): repository + path + commit + sha256, no [[boot.records]]
+# manifest needed. A private record's token is named by a pointer envelope (data empty) in a host
+# tmpfs mounted as TAP_SECRETS_ROOT; stage-0 resolves the value in memory through aws-secrets-source
+# under the app secrets role, so nothing holding the token is written anywhere.
+# PENDING tap#1512 (gated by tap_stage0_standalone_available) and, for a private record, tap#1499
+# (the container-credentials service that gives the fetch its AWS identity).
 - name: Name the record
   ansible.builtin.set_fact:
     tap_record_id: "{{ decl.boot_record.path | basename | regex_replace('\\.boot\\.json$', '') }}"
 
-- name: Refuse a private record until stage-0 resolves its token in memory (PENDING tap#1512)
+- name: Refuse while stage-0's standalone mode is pending (PENDING tap#1512)
   ansible.builtin.fail:
-    msg: >-
-      boot_record.credential is set ({{ decl.boot_record.credential }}), but stage-0 cannot yet resolve a
-      Secrets Manager token in memory (PENDING tap#1512). Writing the token to disk is not an option.
-  when: decl.boot_record.credential is not none
+    msg: "Stage-0's standalone fetch (--repo --path --commit --sha256) is not merged yet (PENDING tap#1512)."
+  when: not tap_stage0_standalone_available
 
-- name: Refuse a record path stage-0's current grammar cannot express (PENDING tap#1512)
-  ansible.builtin.fail:
-    msg: "boot_record.path must be boot/<id>.boot.json until stage-0's standalone mode lands (PENDING tap#1512)."
-  when: decl.boot_record.path != 'boot/' ~ tap_record_id ~ '.boot.json'
+- name: Prepare the stage-0 secrets root (host tmpfs; pointer envelopes only)
+  ansible.builtin.file:
+    path: "{{ tap_stage0_secrets_dir }}"
+    state: directory
+    owner: "{{ tap_web_uid }}"
+    group: "{{ tap_web_gid }}"
+    mode: "0750"
+
+- name: Write the pointer envelope for the record's token (no value; resolved in memory)
+  ansible.builtin.copy:
+    dest: "{{ tap_stage0_secrets_dir }}/boot_record.secret.json"
+    owner: "{{ tap_web_uid }}"
+    group: "{{ tap_web_gid }}"
+    mode: "0440"
+    content: "{{ envelope | to_nice_json }}"
+  vars:
+    envelope:
+      scope: tap_plugins.source
+      key: boot_record
+      kind: github_pat
+      data: {}
+      metadata:
+        source: aws_secrets_manager
+        source_ref:
+          secret_id: "{{ decl.boot_record.credential }}"
+  when: decl.boot_record.credential is not none
 
 - name: Fetch the record with stage-0 inside the app image
   ansible.builtin.command:
-    argv:
+    argv: "{{ tap_stage0_argv + (['--credential', 'boot_record'] if decl.boot_record.credential is not none else []) }}"
+  vars:
+    tap_stage0_argv:
       - docker
       - run
       - --rm
+      - --user
+      - "{{ tap_web_uid }}:{{ tap_web_gid }}"
+      - -e
+      - TAP_SECRETS_ROOT=/run/tap-secrets
+      - -v
+      - "{{ tap_stage0_secrets_dir }}:/run/tap-secrets:ro"
       - -v
       - "{{ tap_data_mount }}/staging:/stage"
       - --entrypoint
@@ -35,10 +65,22 @@
       - "{{ decl.release.images.web }}"
       - -m
       - tap.boot_pointer
-      - "git+{{ decl.boot_record.repo_url }}@{{ decl.boot_record.commit }}#{{ tap_record_id }}@sha256:{{ decl.boot_record.sha256 }}"
+      - --repo
+      - "{{ decl.boot_record.repo_url }}"
+      - --path
+      - "{{ decl.boot_record.path }}"
+      - --commit
+      - "{{ decl.boot_record.commit }}"
+      - --sha256
+      - "{{ decl.boot_record.sha256 }}"
       - --out
       - /stage/boot
   changed_when: true
+
+- name: Remove the stage-0 pointer envelope
+  ansible.builtin.file:
+    path: "{{ tap_stage0_secrets_dir }}"
+    state: absent
 
 - name: Verify the fetched record's canonical digest and scan it, inside the app image
   ansible.builtin.command:

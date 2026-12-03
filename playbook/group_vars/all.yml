@@ -38,3 +38,9 @@ tap_health_gate_seconds: 600
 # hold pointers only (data empty). PENDING tap#1498: false until that module merges.
 tap_secret_pointers_available: false
 tap_secret_pointers_dir: /run/tap-box/secrets
+
+# Stage-0's standalone mode (python -m tap.boot_pointer --repo --path --commit --sha256) and its
+# in-memory credential through a pointer envelope. PENDING tap#1512: false until that merges; the
+# boot_record role refuses while it is false.
+tap_stage0_standalone_available: false
+tap_stage0_secrets_dir: /run/tap-box/stage0-secrets
