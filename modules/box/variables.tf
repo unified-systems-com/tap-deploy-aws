@@ -30,16 +30,24 @@ variable "os" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type (req-tap-aws-sizing). Declared; there is no default size."
+  description = "EC2 instance type (req-tap-aws-sizing). A required launch setting; there is no default size. Its architecture must match os.architecture."
   type        = string
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]*\\.[a-z0-9]+$", var.instance_type))
+    error_message = "instance_type must be an EC2 instance type such as t4g.medium (set it; there is no default)."
+  }
 }
 
 variable "root_volume" {
-  description = "Root volume: OS, engine and image store only (req-tap-aws-shape)."
+  description = "Root volume: OS, engine and image store only (req-tap-aws-shape). A required launch setting; no default size."
   type = object({
     size_gib = number
     type     = string
   })
+  validation {
+    condition     = var.root_volume.size_gib != null && var.root_volume.size_gib >= 1
+    error_message = "root_volume.size_gib must be set (there is no default)."
+  }
 }
 
 variable "data_volume" {
@@ -50,6 +58,10 @@ variable "data_volume" {
     iops       = number
     throughput = number
   })
+  validation {
+    condition     = var.data_volume.size_gib != null && var.data_volume.size_gib >= 1
+    error_message = "data_volume.size_gib must be set (there is no default); iops and throughput are set explicitly, null where the type has none."
+  }
 }
 
 variable "network" {
@@ -205,6 +217,15 @@ variable "bootstrap" {
   validation {
     condition     = startswith(var.bootstrap.deploy_repo_url, "https://")
     error_message = "bootstrap.deploy_repo_url must be an https:// git URL."
+  }
+}
+
+variable "secret_recovery_window_days" {
+  description = "Secrets Manager recovery window for the module's entries, in days (7-30). Declared; there is no default window."
+  type        = number
+  validation {
+    condition     = var.secret_recovery_window_days >= 7 && var.secret_recovery_window_days <= 30
+    error_message = "secret_recovery_window_days must be between 7 and 30 (Secrets Manager's range)."
   }
 }
 

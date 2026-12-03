@@ -83,16 +83,16 @@
       "session": "aws-box",
       "tap-ami": "x1"
     },
-    "instance_type": "m7i.large",
+    "instance_type": "SET-ME: George chooses the sandbox size",
     "root_volume": {
-      "size_gib": 30,
+      "size_gib": null,
       "type": "gp3"
     },
     "data_volume": {
-      "size_gib": 50,
+      "size_gib": null,
       "type": "gp3",
-      "iops": 3000,
-      "throughput": 125
+      "iops": null,
+      "throughput": null
     },
     "network": {
       "vpc_id": "vpc-0123456789abcdef0",
@@ -114,6 +114,8 @@
     ],
     "session_log_retention_days": 90,
     "deploy_repo_url": "https://github.com/unified-systems-com/tap-deploy-aws",
-    "deploy_commit": "0000000000000000000000000000000000000000"
+    "deploy_commit": "0000000000000000000000000000000000000000",
+    "_sizing_note": "instance_type, root_volume.size_gib and data_volume size/iops/throughput are required launch settings with no default; fill them in (req-tap-aws-sizing).",
+    "secret_recovery_window_days": 7
   }
 }

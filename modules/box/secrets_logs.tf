@@ -8,6 +8,8 @@ resource "aws_secretsmanager_secret" "entry" {
   description = "TAP ${var.name_prefix}: filled by the operator; read only by the app secrets role"
   kms_key_id  = local.customer_key
   tags        = local.tags
+
+  recovery_window_in_days = var.secret_recovery_window_days
 }
 
 data "aws_iam_policy_document" "entry" {

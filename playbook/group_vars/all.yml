@@ -29,6 +29,12 @@ aws_secrets_source_requirements: PENDING   # a --require-hashes requirements fil
 tap_nginx_health_path: /.tap-nginx/alive
 
 # The start's health gate: how long `manage.py health --set readiness` may take to pass after the
-# stack starts before the start counts as failed. NOT SET: a limit needs the maintainer's approval
-# (proposed value in the PR); the stack role refuses to run while it is unset.
-tap_health_gate_seconds: null
+# stack starts before the start counts as failed. 600 s, approved by the maintainer 2026-12-03.
+tap_health_gate_seconds: 600
+
+# Pointer envelopes from the record's secrets section (req-tap-aws-secrets): written at every start by
+# `python -m tap.secret_pointers --record <record> --prefix <prefix>` inside the app image, into
+# $TAP_SECRETS_ROOT, here a host tmpfs directory (/run is a tmpfs) bind-mounted into web. Envelopes
+# hold pointers only (data empty). PENDING tap#1498: false until that module merges.
+tap_secret_pointers_available: false
+tap_secret_pointers_dir: /run/tap-box/secrets

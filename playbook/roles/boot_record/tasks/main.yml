@@ -68,6 +68,6 @@
     group: root
     mode: "0644"
 
-# PENDING tap#1498: the record's secrets section and the pointer envelopes generated from it into
-# /run/tap-secrets at every start (data empty; metadata.source and source_ref). The stack's start
-# script writes them once the section's format lands; until then no envelope is written.
+# Pointer envelopes are written by the stack's systemd unit at every start with
+# `python -m tap.secret_pointers --record <record> --prefix <prefix>` (PENDING tap#1498; gated by
+# tap_secret_pointers_available).

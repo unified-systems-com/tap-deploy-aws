@@ -47,10 +47,9 @@ declared). Session Manager records the transcript to the module's log group. The
 TAP mints there may appear in that transcript (accepted: it is single-use and redeemed at once).
 
 Reading those transcripts is limited to principals who could start a break-glass session themselves:
-the module grants transcript read to its break-glass role and to no other role it creates. A principal
-with broad account-level rights (an administrator) can still read any log group; under
-`kms: customer` the log group is encrypted with the customer key, and its key policy is where that
-read can be narrowed further.
+the module grants transcript read to its break-glass role and to no other role it creates. This is an
+IAM restriction, not a hard boundary: an account administrator can still read the log group. A
+dedicated key for it was judged overkill (Q72, 2026-12-03).
 
 ## Running the example
 
