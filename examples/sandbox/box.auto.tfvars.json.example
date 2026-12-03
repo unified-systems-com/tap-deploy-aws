@@ -83,16 +83,16 @@
       "session": "aws-box",
       "tap-ami": "x1"
     },
-    "instance_type": "SET-ME: George chooses the sandbox size",
+    "instance_type": "t4g.medium",
     "root_volume": {
-      "size_gib": null,
+      "size_gib": 20,
       "type": "gp3"
     },
     "data_volume": {
-      "size_gib": null,
+      "size_gib": 20,
       "type": "gp3",
-      "iops": null,
-      "throughput": null
+      "iops": 3000,
+      "throughput": 125
     },
     "network": {
       "vpc_id": "vpc-0123456789abcdef0",
@@ -115,7 +115,7 @@
     "session_log_retention_days": 90,
     "deploy_repo_url": "https://github.com/unified-systems-com/tap-deploy-aws",
     "deploy_commit": "0000000000000000000000000000000000000000",
-    "_sizing_note": "instance_type, root_volume.size_gib and data_volume size/iops/throughput are required launch settings with no default; fill them in (req-tap-aws-sizing).",
+    "_sizing_note": "instance_type, root_volume.size_gib and data_volume size/iops/throughput are required launch settings with no default (req-tap-aws-sizing). Sandbox values ruled 2026-12-03 (Q75): t4g.medium (arm64; tap-web and tap-db publish arm64), 20 GiB gp3 root, 20 GiB gp3 data at the included 3000 IOPS / 125 MB/s.",
     "secret_recovery_window_days": 7
   }
 }
