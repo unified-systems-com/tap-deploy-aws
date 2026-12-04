@@ -47,6 +47,10 @@ services:
       TAP_SECRETS_ROOT: /run/tap-secrets
       TAP_FILES_ROOT: /var/lib/tap/files
       TAP_PLUGIN_DATA_ROOT: /var/lib/tap/plugin-data
+{% if tap_staged_queue_available %}
+      # The host fires stage 3 after the health gate (req-tap-aws-runtime-8; tap#1488). Required, no default.
+      TAP_QUEUE_STAGE3_TRIGGER: host
+{% endif %}
       # PENDING tap#503: the trusted-proxy fact (TAP_SECURE_PROXY_SSL_HEADER and gunicorn's
       # forwarded_allow_ips) derived once, from the edge, not set here twice.
       # PENDING tap#1499: AWS_CONTAINER_CREDENTIALS_FULL_URI and AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE.
@@ -62,6 +66,9 @@ services:
     tmpfs:
       - /run/tap-gunicorn:size=4m,mode=1777   # as today (req-tap-bake-immutable-env-1)
       - /tmp
+{% if tap_staged_queue_available %}
+      - /run/tap-queue:size=64k,mode=1777     # the stage lever (tap#1488)
+{% endif %}
 
   nginx:
     # PENDING the tap-nginx image (req-tap-aws-tls-edge, D2): not yet built or published. Its

@@ -44,3 +44,9 @@ tap_secret_pointers_dir: /run/tap-box/secrets
 # boot_record role refuses while it is false.
 tap_stage0_standalone_available: false
 tap_stage0_secrets_dir: /run/tap-box/stage0-secrets
+
+# Staged queue start on the box (req-tap-aws-runtime-8, Q76 2026-12-03): the container runs stage 2
+# by itself; the play runs boot with collections deferred, gates, fires and confirms stage 3, then
+# fires the deferred collections. PENDING tap#1488: false until it merges; until then the entrypoint
+# starts the whole queue supervisor and runs boot itself, as built.
+tap_staged_queue_available: false
