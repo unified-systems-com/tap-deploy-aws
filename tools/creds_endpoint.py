@@ -59,12 +59,18 @@ class CredentialCache:
             return self._creds
 
 
-def sts_assumer(role_arn: str, session_name: str) -> Callable[[], dict[str, Any]]:
-    """Assume `role_arn` with the instance's own credentials (botocore's default chain: IMDS)."""
-    import botocore.session  # noqa: PLC0415 (host venv only; tests stub the assumer)
+def botocore_session() -> Any:
+    import botocore.session  # noqa: PLC0415 (host venv only; tests stub it)
 
-    session = botocore.session.get_session()
-    client = session.create_client("sts")
+    return botocore.session.get_session()
+
+
+def sts_assumer(session: Any, role_arn: str, session_name: str) -> Callable[[], dict[str, Any]]:
+    """Assume `role_arn` with the instance's own credentials (botocore's default chain: IMDS), at the
+    region's own STS endpoint. The unit sets AWS_REGION and AWS_STS_REGIONAL_ENDPOINTS=regional:
+    without a region botocore falls back to the global commercial endpoint, which does not accept
+    GovCloud credentials."""
+    client = session.create_client("sts", region_name=session.get_config_variable("region"))
 
     def assume() -> dict[str, Any]:
         resp = client.assume_role(RoleArn=role_arn, RoleSessionName=session_name)
@@ -150,7 +156,13 @@ def main(argv: list[str]) -> int:
     if len(token) < 32:
         LOG.error("token file %s is missing or too short; refusing to start", args.token_file)
         return 2
-    cache = CredentialCache(sts_assumer(args.role_arn, args.session_name), timedelta(seconds=args.refresh_before_seconds))
+    session = botocore_session()
+    if not session.get_config_variable("region"):
+        LOG.error("no AWS region is configured (AWS_REGION); refusing to start rather than reach the global STS endpoint")
+        return 2
+    cache = CredentialCache(
+        sts_assumer(session, args.role_arn, args.session_name), timedelta(seconds=args.refresh_before_seconds)
+    )
     server = serve(args.bind, args.port, make_handler(args.path, token, cache))
     LOG.info("listening on %s:%d for %s", args.bind, args.port, args.path)
     server.serve_forever()

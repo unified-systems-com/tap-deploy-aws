@@ -122,3 +122,24 @@ def test_an_sts_failure_is_logged_by_code_only(clock, caplog):
         server.shutdown()
     assert status == 502
     assert "AccessDenied" in caplog.text and SECRET not in caplog.text
+
+
+def test_no_region_refuses_to_start(tmp_path, monkeypatch, caplog):
+    import creds_endpoint
+
+    class NoRegion:
+        def get_config_variable(self, name):
+            return None
+
+        def create_client(self, *a, **k):
+            raise AssertionError("no client may be created without a region")
+
+    monkeypatch.setattr(creds_endpoint, "botocore_session", lambda: NoRegion())
+    token = tmp_path / "token"
+    token.write_text("f" * 64)
+    argv = ["--bind", "127.0.0.1", "--port", "0", "--path", PATH, "--token-file", str(token),
+            "--role-arn", "arn:aws-us-gov:iam::000000000000:role/x", "--session-name", "t",
+            "--refresh-before-seconds", "300"]
+    with caplog.at_level(logging.ERROR):
+        assert creds_endpoint.main(argv) == 2
+    assert "no AWS region" in caplog.text

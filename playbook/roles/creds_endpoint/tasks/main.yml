@@ -24,6 +24,7 @@
 - name: Expose the facts
   ansible.builtin.set_fact:
     tap_app_secrets_role_arn: "{{ (tap_box_facts_raw.content | b64decode | from_json).app_secrets_role_arn }}"
+    tap_box_region: "{{ (tap_box_facts_raw.content | b64decode | from_json).region }}"
     tap_app_gateway: "{{ tap_gateway_cmd.stdout | trim }}"
 
 - name: Read the app network, if it exists

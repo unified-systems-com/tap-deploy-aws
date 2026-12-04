@@ -9,6 +9,9 @@ Before=tap-stack.service
 
 [Service]
 Type=simple
+# The box's own region and its regional STS endpoint (the global endpoint refuses GovCloud credentials).
+Environment=AWS_REGION={{ tap_box_region }}
+Environment=AWS_STS_REGIONAL_ENDPOINTS=regional
 # {{ tap_creds_dir }} is kept across restarts (RuntimeDirectoryPreserve) so the app containers' read-only
 # bind mount of the directory sees each new token; the file is replaced, the directory never is.
 RuntimeDirectory={{ tap_creds_dir | regex_replace('^/run/', '') }}

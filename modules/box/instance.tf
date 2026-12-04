@@ -19,6 +19,7 @@ resource "aws_instance" "box" {
     box_facts_json_b64 = base64encode(jsonencode({
       app_secrets_role_arn = aws_iam_role.app_secrets.arn
       installation         = var.name_prefix
+      region               = local.region
     }))
   })
 
