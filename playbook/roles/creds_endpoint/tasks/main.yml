@@ -21,6 +21,7 @@
   ansible.builtin.set_fact:
     tap_app_secrets_role_arn: "{{ (tap_box_facts_raw.content | b64decode | from_json).app_secrets_role_arn }}"
     tap_box_region: "{{ (tap_box_facts_raw.content | b64decode | from_json).region }}"
+    tap_alb_subnet_cidrs: "{{ (tap_box_facts_raw.content | b64decode | from_json).alb_subnet_cidrs }}"
     tap_app_plan: "{{ tap_plan_cmd.stdout | from_json }}"
     tap_app_gateway: "{{ (tap_plan_cmd.stdout | from_json).gateway }}"
 

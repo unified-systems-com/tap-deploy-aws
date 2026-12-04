@@ -32,7 +32,11 @@ resource "aws_lb" "this" {
   security_groups            = [aws_security_group.alb.id]
   subnets                    = var.network.alb_subnet_ids
   drop_invalid_header_fields = true
-  tags                       = local.tags
+  # The timeout chain (aws-box Q86a, 2026-12-04): gunicorn 60s < tap-nginx upstream read 65s < this
+  # ALB idle 70s < tap-nginx keepalive 75s. Each hop outlasts the one behind it, so the ALB never reuses
+  # a connection tap-nginx has just closed, and nginx never cuts a request gunicorn is still answering.
+  idle_timeout = 70
+  tags         = local.tags
 }
 
 resource "aws_lb_target_group" "box" {

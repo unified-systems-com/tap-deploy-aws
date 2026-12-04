@@ -20,6 +20,9 @@ resource "aws_instance" "box" {
       app_secrets_role_arn = aws_iam_role.app_secrets.arn
       installation         = var.name_prefix
       region               = local.region
+      # tap-nginx believes X-Forwarded-For only from these (TAP_NGINX_TRUSTED_PROXY_CIDRS). Read once at
+      # launch like all user-data; moving the ALB to other subnets needs a replacement or a pushed fact.
+      alb_subnet_cidrs = [for s in data.aws_subnet.alb : s.cidr_block]
     }))
   })
 

@@ -1,0 +1,75 @@
+"""The production compose renders as ruled (Q86a, Q87, Q89b): the edge's settings, its hardening, and
+the trusted proxy pinned to the edge's address (req-tap-aws-tls-6)."""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+jinja2 = pytest.importorskip("jinja2")
+yaml = pytest.importorskip("yaml")
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from address_plan import plan  # noqa: E402
+
+GROUP_VARS = yaml.safe_load((ROOT / "playbook/group_vars/all.yml").read_text())
+DECL = json.loads((ROOT / "examples/declarations/valid.json").read_text())
+
+
+def _render(**over):
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    env.filters["regex_replace"] = lambda s, a, b: re.sub(a, b, s)
+    ctx = dict(GROUP_VARS)
+    ctx.update(
+        decl=DECL,
+        tap_app_plan=plan(DECL["app_network"]["subnet"]),
+        tap_alb_subnet_cidrs=["10.0.0.0/21", "10.0.8.0/21"],
+        tap_record_id="x1",
+        # Stand-ins for the three pending limits (the stack role refuses while they are null).
+        tap_nginx_run_tmpfs_size="TMPFS",
+        tap_nginx_log_max_size="LOGSIZE",
+        tap_nginx_log_max_file="LOGFILES",
+    )
+    ctx.update(over)
+    src = (ROOT / "playbook/roles/stack/templates/compose.yml.j2").read_text()
+    return yaml.safe_load(env.from_string(src).render(**ctx))
+
+
+def test_the_edge_gets_every_required_setting():
+    env = _render()["services"]["nginx"]["environment"]
+    assert env["TAP_NGINX_SERVER_NAME"] == DECL["hostname"]
+    assert env["TAP_NGINX_UPSTREAM"] == "172.30.255.3:8000"
+    assert env["TAP_NGINX_TRUSTED_PROXY_CIDRS"] == "10.0.0.0/21,10.0.8.0/21"
+    assert len([k for k in env if k.startswith("TAP_NGINX_")]) == 14
+    assert env["TAP_NGINX_CLIENT_MAX_BODY_SIZE"] == "2621440" and env["TAP_NGINX_MAX_HEADERS"] == "100"
+
+
+def test_the_timeout_chain_holds():
+    s = GROUP_VARS["tap_nginx_settings"]
+    secs = lambda v: int(v.rstrip("s"))  # noqa: E731
+    alb_idle = int(re.search(r"idle_timeout\s*=\s*(\d+)", (ROOT / "modules/box/alb.tf").read_text()).group(1))
+    assert 60 < secs(s["TAP_NGINX_UPSTREAM_READ_TIMEOUT"]) < alb_idle < secs(s["TAP_NGINX_KEEPALIVE_TIMEOUT"])
+
+
+def test_the_edge_is_hardened():
+    nginx = _render()["services"]["nginx"]
+    assert nginx["read_only"] is True and nginx["cap_drop"] == ["ALL"]
+    assert nginx["security_opt"] == ["no-new-privileges:true"]
+    assert nginx["tmpfs"] == ["/run/tap-nginx:uid=101,gid=101,mode=0700,noexec,nosuid,size=TMPFS"]
+    assert nginx["logging"] == {"driver": "json-file", "options": {"max-size": "LOGSIZE", "max-file": "LOGFILES"}}
+    assert nginx["ports"] == ["443:8443"]
+
+
+def test_gunicorn_trusts_forwarded_headers_only_from_the_edge():
+    web = _render()["services"]["web"]["environment"]
+    assert web["TAP_TRUSTED_PROXY_IPS"] == "172.30.255.2/32"
+    assert web["TAP_SECURE_PROXY_SSL_HEADER"] == "HTTP_X_FORWARDED_PROTO,https"
+    assert "FORWARDED_ALLOW_IPS" not in web
+
+
+def test_the_pending_limits_are_unset_in_the_release():
+    assert GROUP_VARS["tap_nginx_run_tmpfs_size"] is None
+    assert GROUP_VARS["tap_nginx_log_max_size"] is None and GROUP_VARS["tap_nginx_log_max_file"] is None

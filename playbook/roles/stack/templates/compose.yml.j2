@@ -60,8 +60,11 @@ services:
       # The host fires stage 3 after the health gate (req-tap-aws-runtime-8; tap#1488). Required, no default.
       TAP_QUEUE_STAGE3_TRIGGER: host
 {% endif %}
-      # PENDING tap#503: the trusted-proxy fact (TAP_SECURE_PROXY_SSL_HEADER and gunicorn's
-      # forwarded_allow_ips) derived once, from the edge, not set here twice.
+      # The trusted proxy (tap#503, req-tap-aws-tls-6): one declaration, read by gunicorn and Django.
+      # Only the edge's pinned address may tell TAP a request arrived over HTTPS; tap-nginx always
+      # sets X-Forwarded-Proto https.
+      TAP_SECURE_PROXY_SSL_HEADER: "HTTP_X_FORWARDED_PROTO,https"
+      TAP_TRUSTED_PROXY_IPS: "{{ tap_app_plan.fixed.nginx }}/32"
       # The app secrets role, through the host's container-credentials service (tap#1499): the SDKs'
       # standard container provider. 169.254.170.2:80 is DNATed on the app bridge to the service.
       AWS_CONTAINER_CREDENTIALS_FULL_URI: http://169.254.170.2{{ tap_creds_path }}
@@ -84,24 +87,35 @@ services:
 {% endif %}
 
   nginx:
-    # PENDING the tap-nginx image (req-tap-aws-tls-edge, D2): not yet built or published. Its
-    # listening port, the self-issued backend certificate it mints into tls/, and the health path
-    # ({{ tap_nginx_health_path }}) are this image's to define.
+    # The TLS edge (req-tap-aws-tls-edge; image from tap PR 1637). It runs as uid 101, writes only
+    # its tls/ directory and its /run tmpfs, and answers the ALB health path itself.
     image: {{ decl.release.images.nginx }}
     pull_policy: never
     restart: on-failure
     depends_on: [web]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /run/tap-nginx:uid={{ tap_nginx_uid }},gid={{ tap_nginx_gid }},mode=0700,noexec,nosuid,size={{ tap_nginx_run_tmpfs_size }}
+    logging:
+      driver: json-file
+      options:
+        max-size: "{{ tap_nginx_log_max_size }}"
+        max-file: "{{ tap_nginx_log_max_file }}"
     networks:
       default:
         ipv4_address: {{ tap_app_plan.fixed.nginx }}   # pinned (Q87, tools/address_plan.py)
     ports:
-      - "443:8443"
+      - "443:8443"   # 8080 is not published: behind the ALB it is unused
     environment:
-      # The upstream by address: web's pinned address and gunicorn's port (Q87). The tap-nginx image
-      # makes this required (tap PR 1637).
+      TAP_NGINX_SERVER_NAME: "{{ decl.hostname }}"
+      # The upstream by address: web's pinned address and gunicorn's port (Q87).
       TAP_NGINX_UPSTREAM: "{{ tap_app_plan.fixed.web }}:8000"
-      # PENDING Q89: the image's seven required settings. The stack role refuses to render while any
-      # is unset (group_vars tap_nginx_settings); no value here is invented.
+      # Whose X-Forwarded-For nginx believes: the ALB's subnets (from Terraform, through box facts).
+      TAP_NGINX_TRUSTED_PROXY_CIDRS: "{{ tap_alb_subnet_cidrs | join(',') }}"
+      # Approved values (Q86a, Q89b); the timeout chain is explained in group_vars:
+      # gunicorn 60s < upstream read 65s < ALB idle 70s < keepalive 75s.
 {% for name, value in tap_nginx_settings | dictsort %}
       {{ name }}: "{{ value }}"
 {% endfor %}

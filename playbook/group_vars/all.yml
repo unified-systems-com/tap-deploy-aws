@@ -69,14 +69,38 @@ tap_creds_dir: /run/tap-box/creds       # tmpfs; holds the per-start bearer toke
 # toward the session length (3600 s), the cache stops caching and every request calls STS.
 tap_creds_refresh_before_seconds: 1800
 
-# tap-nginx's required settings (tap PR 1637). PENDING Q89: every value awaits the maintainer's
-# ruling; the stack role refuses to render the runtime while any is null. TAP_NGINX_UPSTREAM is not
-# here: it is derived from web's pinned address (Q87).
+# tap-nginx's settings (tap PR 1637, docker/nginx/entrypoint.sh), approved by the maintainer
+# (aws-box Q86a, Q89b, 2026-12-04). Three more are derived in compose.yml.j2, never typed here:
+# TAP_NGINX_SERVER_NAME (the declaration's hostname), TAP_NGINX_UPSTREAM (web's pinned address:8000)
+# and TAP_NGINX_TRUSTED_PROXY_CIDRS (the ALB subnets' CIDRs, from Terraform through box facts).
+#
+# The timeout chain: gunicorn 60s < upstream read 65s < ALB idle 70s < keepalive 75s. Each hop
+# outlasts the one behind it, so a connection is always closed by the side that opened it last and a
+# request in flight is never cut by the hop in front. Change one and keep the order (the image refuses
+# an upstream read that is not below keepalive; the ALB idle timeout is in modules/box/alb.tf).
 tap_nginx_settings:
-  TAP_NGINX_TLS_MODE: null
-  TAP_NGINX_CERT_VALIDITY_DAYS: null
-  TAP_NGINX_CLIENT_HEADER_TIMEOUT: null
-  TAP_NGINX_CLIENT_BODY_TIMEOUT: null
-  TAP_NGINX_CLIENT_MAX_BODY_SIZE: null
-  TAP_NGINX_UPSTREAM_READ_TIMEOUT: null
-  TAP_NGINX_HSTS_MAX_AGE: null
+  TAP_NGINX_TLS_MODE: tls-self-issued
+  TAP_NGINX_CERT_VALIDITY_DAYS: "365"
+  TAP_NGINX_CLIENT_HEADER_TIMEOUT: 10s
+  TAP_NGINX_CLIENT_BODY_TIMEOUT: 10s
+  TAP_NGINX_SEND_TIMEOUT: 10s
+  TAP_NGINX_UPSTREAM_CONNECT_TIMEOUT: 5s
+  TAP_NGINX_UPSTREAM_READ_TIMEOUT: 65s     # gunicorn 60s < this < ALB idle 70s
+  TAP_NGINX_KEEPALIVE_TIMEOUT: 75s         # ALB idle 70s < this
+  TAP_NGINX_CLIENT_MAX_BODY_SIZE: "2621440"  # Django's DATA_UPLOAD_MAX_MEMORY_SIZE; no TAP route takes uploads
+  TAP_NGINX_MAX_HEADERS: "100"             # gunicorn's limit_request_fields
+  TAP_NGINX_HSTS_MAX_AGE: "31536000"
+
+# tap-nginx runs as uid 101; the host tls/ directory is its, 0700 (the image refuses one it cannot write).
+tap_nginx_uid: 101
+tap_nginx_gid: 101
+
+# PENDING (not yet approved; each is a limit that needs a measured number). The stack role refuses to
+# render the runtime while any is null.
+#   tap_nginx_run_tmpfs_size: the /run/tap-nginx tmpfs, the hard bound on bodies and responses nginx
+#     buffers to disk (too small: large responses fail; too large: memory the box does not have).
+#   tap_nginx_log_max_size / tap_nginx_log_max_file: the json-file log rotation (too small: evidence
+#     rotates away before anyone reads it; too large: the root volume fills).
+tap_nginx_run_tmpfs_size: null
+tap_nginx_log_max_size: null
+tap_nginx_log_max_file: null

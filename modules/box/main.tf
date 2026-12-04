@@ -6,6 +6,11 @@ data "aws_subnet" "box" {
   id = var.network.box_subnet_id
 }
 
+data "aws_subnet" "alb" {
+  for_each = toset(var.network.alb_subnet_ids)
+  id       = each.value
+}
+
 # The stock image AWS publishes for the declared release, resolved at plan time and recorded in the
 # plan (req-tap-aws-shape). AL2027 is published under a preview name until it is generally available.
 data "aws_ssm_parameter" "ami" {
