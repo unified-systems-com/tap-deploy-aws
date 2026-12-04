@@ -6,12 +6,36 @@
     "hash_locked": true
   },
   "binaries": [
-    {"name": "docker-compose (CLI plugin)", "version": "see playbook/group_vars/all.yml compose_version", "verified_by": "published sha256"}
+    {
+      "name": "docker-compose (CLI plugin)",
+      "version": "see playbook/group_vars/all.yml compose_version",
+      "verified_by": "published sha256"
+    }
   ],
   "host_tools": [
-    {"path": "tools/validate_declaration.py", "run_by": "the CLI and tap-stack.service (ExecStartPre)"},
-    {"path": "tools/record_check.py", "run_by": "the boot_record role and tap-stack.service, inside the app image"},
-    {"path": "tools/creds_endpoint.py", "run_by": "tap-creds-endpoint.service", "issue": "tap#1499"},
-    {"path": "playbook/roles/creds_endpoint/templates/creds-firewall.sh.j2", "installed_as": "/usr/local/libexec/tap-box/creds-firewall.sh", "run_by": "tap-creds-firewall.service", "issue": "tap#1499"}
+    {
+      "path": "tools/validate_declaration.py",
+      "run_by": "the CLI and tap-stack.service (ExecStartPre)"
+    },
+    {
+      "path": "tools/record_check.py",
+      "run_by": "the boot_record role and tap-stack.service, inside the app image"
+    },
+    {
+      "path": "tools/address_plan.py",
+      "run_by": "the declaration validator and the creds_endpoint role",
+      "issue": "Q87"
+    },
+    {
+      "path": "tools/creds_endpoint.py",
+      "run_by": "tap-creds-endpoint.service",
+      "issue": "tap#1499"
+    },
+    {
+      "path": "playbook/roles/creds_endpoint/templates/creds-firewall.sh.j2",
+      "installed_as": "/usr/local/libexec/tap-box/creds-firewall.sh",
+      "run_by": "tap-creds-firewall.service",
+      "issue": "tap#1499"
+    }
   ]
 }

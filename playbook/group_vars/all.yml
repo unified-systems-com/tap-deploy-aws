@@ -68,3 +68,15 @@ tap_creds_dir: /run/tap-box/creds       # tmpfs; holds the per-start bearer toke
 # inside botocore's refresh windows, so every AWS call re-fetches from this service. If it rises
 # toward the session length (3600 s), the cache stops caching and every request calls STS.
 tap_creds_refresh_before_seconds: 1800
+
+# tap-nginx's required settings (tap PR 1637). PENDING Q89: every value awaits the maintainer's
+# ruling; the stack role refuses to render the runtime while any is null. TAP_NGINX_UPSTREAM is not
+# here: it is derived from web's pinned address (Q87).
+tap_nginx_settings:
+  TAP_NGINX_TLS_MODE: null
+  TAP_NGINX_CERT_VALIDITY_DAYS: null
+  TAP_NGINX_CLIENT_HEADER_TIMEOUT: null
+  TAP_NGINX_CLIENT_BODY_TIMEOUT: null
+  TAP_NGINX_CLIENT_MAX_BODY_SIZE: null
+  TAP_NGINX_UPSTREAM_READ_TIMEOUT: null
+  TAP_NGINX_HSTS_MAX_AGE: null

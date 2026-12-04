@@ -77,3 +77,8 @@ def test_record_path_accepts_relative_paths(path):
 def test_app_network_subnet_is_a_private_ipv4_cidr(subnet):
     found = _check(lambda d: d["app_network"].__setitem__("subnet", subnet))
     assert any(p.startswith("app_network/subnet") for p in found)
+
+
+def test_a_subnet_too_small_for_the_address_plan_names_the_shortfall():
+    found = _check(lambda d: d["app_network"].__setitem__("subnet", "172.30.255.0/29"))
+    assert any(p.startswith("app_network/subnet") and "8 short" in p for p in found)

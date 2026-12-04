@@ -387,7 +387,7 @@
       "description": "Not accepted yet: arrives with per-plugin declared egress (Issue# 1528 - tap)."
     },
     "app_network": {
-      "description": "The app containers' Compose bridge network (tap#1499, Q81a): a fixed IPv4 subnet, declared so it cannot collide with the VPC or anything the box must reach. Its first address is the bridge gateway, the only address the container-credentials service listens on.",
+      "description": "The app containers' Compose bridge network (tap#1499, Q81a): a fixed IPv4 subnet, declared so it cannot collide with the VPC or anything the box must reach. Its first address is the bridge gateway, the only address the container-credentials service listens on. Its lower half holds the fixed addresses of tools/address_plan.py; its upper half is the dynamic range, so it must be large enough for both (the validator names any shortfall).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -396,7 +396,7 @@
       "properties": {
         "subnet": {
           "type": "string",
-          "pattern": "^(10|172|192)\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}/(2[0-8]|1[6-9])$"
+          "pattern": "^(10|172|192)\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}/(30|2[0-9]|1[6-9])$"
         }
       }
     }

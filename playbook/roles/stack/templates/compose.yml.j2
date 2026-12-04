@@ -16,6 +16,9 @@ services:
       POSTGRES_USER: tap
     volumes:
       - {{ tap_data_mount }}/postgres:/var/lib/postgresql/data
+    networks:
+      default:
+        ipv4_address: {{ tap_app_plan.fixed.db }}   # pinned (Q87, tools/address_plan.py)
     # From the reference compose, unchanged.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U tap -d tap"]
@@ -29,6 +32,9 @@ services:
     restart: on-failure
     labels:
       tap.role: app          # plays act on this label, never on the service name (req-tap-aws-runtime-7)
+    networks:
+      default:
+        ipv4_address: {{ tap_app_plan.fixed.web }}   # pinned (Q87, tools/address_plan.py)
     depends_on:
       db:
         condition: service_healthy
@@ -36,6 +42,9 @@ services:
     env_file: [{{ tap_data_mount }}/box/bootstrap-db.env]
     environment:
       TAP_INSTALLATION_DIR: /var/lib/tap/installation
+      # web reaches the database by the service name `db` (in DATABASE_URL), on purpose: with db's
+      # address pinned, Docker's DNS always answers with that address, and Postgres clients resolve
+      # per connection, so the name can never go stale (Q87).
       TAP_FIRST_ADMIN_LINK: none          # req-tap-bake-initializer-10: the first admin comes from the IdP
       TAP_SERVE_PROFILE: production
       DEBUG: "false"
@@ -82,8 +91,20 @@ services:
     pull_policy: never
     restart: on-failure
     depends_on: [web]
+    networks:
+      default:
+        ipv4_address: {{ tap_app_plan.fixed.nginx }}   # pinned (Q87, tools/address_plan.py)
     ports:
       - "443:8443"
+    environment:
+      # The upstream by address: web's pinned address and gunicorn's port (Q87). The tap-nginx image
+      # makes this required (tap PR 1637).
+      TAP_NGINX_UPSTREAM: "{{ tap_app_plan.fixed.web }}:8000"
+      # PENDING Q89: the image's seven required settings. The stack role refuses to render while any
+      # is unset (group_vars tap_nginx_settings); no value here is invented.
+{% for name, value in tap_nginx_settings | dictsort %}
+      {{ name }}: "{{ value }}"
+{% endfor %}
     volumes:
       - {{ tap_data_mount }}/tls:/var/lib/tap-nginx/tls
 

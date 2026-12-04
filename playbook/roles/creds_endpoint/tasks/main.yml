@@ -11,35 +11,38 @@
     src: "{{ tap_box_facts }}"
   register: tap_box_facts_raw
 
-- name: Compute the app bridge's gateway (the subnet's first address)
+- name: Derive the app network's address plan from the declared subnet (Q87; tools/address_plan.py)
   ansible.builtin.command:
-    argv:
-      - "{{ tap_ansible_venv }}/bin/python"
-      - -c
-      - "import ipaddress,sys; print(next(ipaddress.ip_network(sys.argv[1]).hosts()))"
-      - "{{ decl.app_network.subnet }}"
-  register: tap_gateway_cmd
+    argv: ["{{ tap_ansible_venv }}/bin/python", "{{ tap_deploy_src }}/tools/address_plan.py", "{{ decl.app_network.subnet }}"]
+  register: tap_plan_cmd
   changed_when: false
 
 - name: Expose the facts
   ansible.builtin.set_fact:
     tap_app_secrets_role_arn: "{{ (tap_box_facts_raw.content | b64decode | from_json).app_secrets_role_arn }}"
     tap_box_region: "{{ (tap_box_facts_raw.content | b64decode | from_json).region }}"
-    tap_app_gateway: "{{ tap_gateway_cmd.stdout | trim }}"
+    tap_app_plan: "{{ tap_plan_cmd.stdout | from_json }}"
+    tap_app_gateway: "{{ (tap_plan_cmd.stdout | from_json).gateway }}"
 
 - name: Read the app network, if it exists
   ansible.builtin.command:
-    argv: [docker, network, inspect, --format, "{{ '{{' }}(index .IPAM.Config 0).Subnet{{ '}}' }}", "{{ tap_app_network_name }}"]
+    argv:
+      - docker
+      - network
+      - inspect
+      - --format
+      - "{{ '{{' }}(index .IPAM.Config 0).Subnet{{ '}}' }} {{ '{{' }}(index .IPAM.Config 0).IPRange{{ '}}' }}"
+      - "{{ tap_app_network_name }}"
   register: tap_app_network
   changed_when: false
   failed_when: false
 
-- name: Refuse an app network whose subnet differs from the declaration
+- name: Refuse an app network whose subnet or dynamic range differs from the plan
   ansible.builtin.fail:
     msg: >-
-      Network {{ tap_app_network_name }} exists with subnet {{ tap_app_network.stdout | trim }}, but the declaration
-      says {{ decl.app_network.subnet }}; refusing to change it under running containers.
-  when: tap_app_network.rc == 0 and (tap_app_network.stdout | trim) != decl.app_network.subnet
+      Network {{ tap_app_network_name }} exists with subnet and ip-range "{{ tap_app_network.stdout | trim }}", but the
+      plan says "{{ tap_app_plan.subnet }} {{ tap_app_plan.ip_range }}"; refusing to change it under running containers.
+  when: tap_app_network.rc == 0 and (tap_app_network.stdout | trim) != (tap_app_plan.subnet ~ ' ' ~ tap_app_plan.ip_range)
 
 - name: Create the app network with a fixed bridge name
   ansible.builtin.command:
@@ -50,6 +53,8 @@
       - --driver=bridge
       - "--subnet={{ decl.app_network.subnet }}"
       - "--gateway={{ tap_app_gateway }}"
+      # One-off containers only ever get an address from the upper half (Q87).
+      - "--ip-range={{ tap_app_plan.ip_range }}"
       - "--opt=com.docker.network.bridge.name={{ tap_app_bridge }}"
       - "{{ tap_app_network_name }}"
   when: tap_app_network.rc != 0

@@ -13,6 +13,8 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 # Fields the first pass refuses, naming the issue each arrives with (req-tap-aws-declaration-7).
 DEFERRED = {
     "logs": "Issue# 1521 - tap (structured logs leave the box)",
@@ -45,6 +47,14 @@ def problems(declaration: object, schema: dict) -> list[str]:
         if where in DEFERRED:
             continue
         out.append(f"{where}: {err.message}")
+    subnet = declaration.get("app_network", {}).get("subnet") if isinstance(declaration, dict) else None
+    if isinstance(subnet, str) and not any(p.startswith("app_network") for p in out):
+        from address_plan import PlanError, plan  # noqa: PLC0415 (same directory)
+
+        try:
+            plan(subnet)
+        except (PlanError, ValueError) as exc:
+            out.append(f"app_network/subnet: {exc}")
     text = json.dumps(declaration)
     for pattern in CREDENTIAL_PATTERNS:
         if pattern.search(text):

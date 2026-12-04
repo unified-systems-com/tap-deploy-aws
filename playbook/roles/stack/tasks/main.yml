@@ -35,6 +35,13 @@
   changed_when: "'created' in tap_bootstrap_pw.stdout"
   no_log: true
 
+- name: Refuse to render while tap-nginx's required settings are pending (Q89)
+  ansible.builtin.fail:
+    msg: >-
+      tap-nginx settings not set (PENDING Q89): {{ tap_nginx_settings | dict2items | selectattr('value', 'none')
+      | map(attribute='key') | join(', ') }}. No value is invented; set them in group_vars once ruled.
+  when: tap_nginx_settings | dict2items | selectattr('value', 'none') | list | length > 0
+
 - name: Render the runtime definition
   ansible.builtin.template:
     src: compose.yml.j2
