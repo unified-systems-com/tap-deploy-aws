@@ -14,3 +14,15 @@
     mode: "0755"
     owner: root
     group: root
+
+# First boot step 3: pull the release's images by digest. Everything later that runs the app image
+# (the credentials probe, the record fetch, the stack) needs them.
+- name: Pull the release's images by digest (the only network pull; Compose never pulls)
+  ansible.builtin.command:
+    argv: [docker, pull, "{{ item }}"]
+  loop:
+    - "{{ decl.release.images.db }}"
+    - "{{ decl.release.images.web }}"
+    - "{{ decl.release.images.nginx }}"
+  register: tap_pull
+  changed_when: "'Downloaded newer image' in tap_pull.stdout"

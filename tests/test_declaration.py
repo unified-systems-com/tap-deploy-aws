@@ -71,3 +71,9 @@ def test_record_path_is_relative_and_a_boot_record(path):
 @pytest.mark.parametrize("path", ["x1.boot.json", "records/x1.boot.json"])
 def test_record_path_accepts_relative_paths(path):
     assert _check(lambda d: d["boot_record"].__setitem__("path", path)) == []
+
+
+@pytest.mark.parametrize("subnet", ["8.8.8.0/28", "172.30.255.0/30", "172.30.255.0", "not-a-cidr"])
+def test_app_network_subnet_is_a_private_ipv4_cidr(subnet):
+    found = _check(lambda d: d["app_network"].__setitem__("subnet", subnet))
+    assert any(p.startswith("app_network/subnet") for p in found)

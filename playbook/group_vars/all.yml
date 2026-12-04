@@ -50,3 +50,17 @@ tap_stage0_secrets_dir: /run/tap-box/stage0-secrets
 # fires the deferred collections. PENDING tap#1488: false until it merges; until then the entrypoint
 # starts the whole queue supervisor and runs boot itself, as built.
 tap_staged_queue_available: false
+
+# The scoped container-credentials service (tap#1499, Q81a/Q82a 2026-12-04). The app containers'
+# bridge network is pre-created from the declared app_network.subnet with a fixed interface name, so
+# the firewall rules and the listener can name it; Compose joins it as an external network.
+tap_app_network_name: tap-app
+tap_app_bridge: tap-app0
+tap_box_facts: /var/lib/tap-deploy/box-facts.json
+tap_creds_port: 51679                   # any port but 80; the containers only ever see 169.254.170.2:80
+tap_creds_path: /tap/creds
+tap_creds_dir: /run/tap-box/creds       # tmpfs; holds the per-start bearer token, bind-mounted read-only
+# Re-assume the app secrets role this long before the cached credentials expire. A limit: PROPOSED
+# 300 s, awaiting the maintainer's approval (too short and a container may be handed credentials that
+# expire mid-request; too long and STS is called more often than needed).
+tap_creds_refresh_before_seconds: 300

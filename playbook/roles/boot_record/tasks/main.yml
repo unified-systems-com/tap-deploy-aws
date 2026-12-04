@@ -6,8 +6,8 @@
 # manifest needed. A private record's token is named by a pointer envelope (data empty) in a host
 # tmpfs mounted as TAP_SECRETS_ROOT; stage-0 resolves the value in memory through aws-secrets-source
 # under the app secrets role, so nothing holding the token is written anywhere.
-# PENDING tap#1512 (gated by tap_stage0_standalone_available) and, for a private record, tap#1499
-# (the container-credentials service that gives the fetch its AWS identity).
+# PENDING tap#1512 (gated by tap_stage0_standalone_available). The fetch runs on the app network with
+# the container-credentials service's URI and token (tap#1499), started before it (first boot step 4).
 - name: Name the record
   ansible.builtin.set_fact:
     tap_record_id: "{{ decl.boot_record.path | basename | regex_replace('\\.boot\\.json$', '') }}"
@@ -54,6 +54,13 @@
       - --rm
       - --user
       - "{{ tap_web_uid }}:{{ tap_web_gid }}"
+      - "--network={{ tap_app_network_name }}"
+      - -e
+      - "AWS_CONTAINER_CREDENTIALS_FULL_URI=http://169.254.170.2{{ tap_creds_path }}"
+      - -e
+      - AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE=/run/tap-creds/token
+      - -v
+      - "{{ tap_creds_dir }}:/run/tap-creds:ro"
       - -e
       - TAP_SECRETS_ROOT=/run/tap-secrets
       - -v

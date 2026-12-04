@@ -49,16 +49,6 @@
     mode: "0644"
   register: tap_unit
 
-- name: Pull the release's images by digest (the only network pull; Compose never pulls)
-  ansible.builtin.command:
-    argv: [docker, pull, "{{ item }}"]
-  loop:
-    - "{{ decl.release.images.db }}"
-    - "{{ decl.release.images.web }}"
-    - "{{ decl.release.images.nginx }}"
-  register: tap_pull
-  changed_when: "'Downloaded newer image' in tap_pull.stdout"
-
 - name: Start (or restart) the stack through its unit
   ansible.builtin.systemd_service:
     name: tap-stack.service

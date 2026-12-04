@@ -1,16 +1,113 @@
-# The scoped container-credentials service (req-tap-aws-secrets, req-tap-aws-first-boot step 4).
-#
-# PENDING tap#1499. Design constraint found while writing this role: the AWS SDKs accept an
-# http:// AWS_CONTAINER_CREDENTIALS_FULL_URI only on loopback or the ECS/EKS link-local addresses
-# (169.254.170.2, 169.254.170.23). So the service cannot simply listen on the bridge gateway: either
-# the host DNATs 169.254.170.2:80 from the app containers' network to a host-side listener (the ECS
-# agent's design: route_localnet on the bridge plus a PREROUTING rule), or a sidecar in each app
-# container's network namespace forwards 127.0.0.1 to a host unix socket. The service assumes the
-# app secrets role with the instance profile (`sts:AssumeRole`), and checks the bearer token the
-# containers present (AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE, a per-start random token on /run).
-# Which shape, and where its code lives (here as a host tool, or in tap), is settled in tap#1499.
-- name: Refuse while the container-credentials service is pending
+# The scoped container-credentials service (tap#1499; req-tap-aws-secrets; first boot step 4,
+# started before the record fetch, req-tap-aws-first-boot-6). Q81a/Q82a, 2026-12-04:
+# - the app containers' bridge is pre-created from the declared subnet; the service listens only on
+#   its gateway address, on a non-80 port;
+# - iptables DNATs the containers' 169.254.170.2:80 on that bridge to gateway:port, and accepts that
+#   port only from that bridge (dropped from everywhere else); route_localnet is never enabled;
+# - the containers present a per-start random bearer token from a read-only bind mount.
+# imds.containers stays denied: no container reaches the instance's own credentials.
+- name: Read the box facts user-data handed the host
+  ansible.builtin.slurp:
+    src: "{{ tap_box_facts }}"
+  register: tap_box_facts_raw
+
+- name: Compute the app bridge's gateway (the subnet's first address)
+  ansible.builtin.command:
+    argv:
+      - "{{ tap_ansible_venv }}/bin/python"
+      - -c
+      - "import ipaddress,sys; print(next(ipaddress.ip_network(sys.argv[1]).hosts()))"
+      - "{{ decl.app_network.subnet }}"
+  register: tap_gateway_cmd
+  changed_when: false
+
+- name: Expose the facts
+  ansible.builtin.set_fact:
+    tap_app_secrets_role_arn: "{{ (tap_box_facts_raw.content | b64decode | from_json).app_secrets_role_arn }}"
+    tap_app_gateway: "{{ tap_gateway_cmd.stdout | trim }}"
+
+- name: Read the app network, if it exists
+  ansible.builtin.command:
+    argv: [docker, network, inspect, --format, "{{ '{{' }}(index .IPAM.Config 0).Subnet{{ '}}' }}", "{{ tap_app_network_name }}"]
+  register: tap_app_network
+  changed_when: false
+  failed_when: false
+
+- name: Refuse an app network whose subnet differs from the declaration
   ansible.builtin.fail:
     msg: >-
-      The scoped container-credentials service is not built yet (PENDING tap#1499). Without it the app
-      containers have no AWS identity under imds.containers=denied, and Secrets Manager pointers cannot resolve.
+      Network {{ tap_app_network_name }} exists with subnet {{ tap_app_network.stdout | trim }}, but the declaration
+      says {{ decl.app_network.subnet }}; refusing to change it under running containers.
+  when: tap_app_network.rc == 0 and (tap_app_network.stdout | trim) != decl.app_network.subnet
+
+- name: Create the app network with a fixed bridge name
+  ansible.builtin.command:
+    argv:
+      - docker
+      - network
+      - create
+      - --driver=bridge
+      - "--subnet={{ decl.app_network.subnet }}"
+      - "--gateway={{ tap_app_gateway }}"
+      - "--opt=com.docker.network.bridge.name={{ tap_app_bridge }}"
+      - "{{ tap_app_network_name }}"
+  when: tap_app_network.rc != 0
+  changed_when: true
+
+- name: Install the host tool's directory
+  ansible.builtin.file:
+    path: /usr/local/libexec/tap-box
+    state: directory
+    mode: "0755"
+
+- name: Install the firewall rules script
+  ansible.builtin.template:
+    src: creds-firewall.sh.j2
+    dest: /usr/local/libexec/tap-box/creds-firewall.sh
+    mode: "0755"
+  notify: Restart the credentials service
+
+- name: Install the firewall and service units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [tap-creds-firewall.service, tap-creds-endpoint.service]
+  notify: Restart the credentials service
+
+- name: Run the firewall rules and the service
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: [tap-creds-firewall.service, tap-creds-endpoint.service]
+
+- name: Apply changed units now, before proving the path
+  ansible.builtin.meta: flush_handlers
+
+# End to end, from a container on the app network: 169.254.170.2:80 reaches the service, which
+# answers with the app secrets role's credentials. The body is never printed.
+- name: Prove a container on the app network gets credentials through 169.254.170.2
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - "--network={{ tap_app_network_name }}"
+      - -v
+      - "{{ tap_creds_dir }}:/run/tap-creds:ro"
+      - --entrypoint
+      - python
+      - "{{ decl.release.images.web }}"
+      - -c
+      - >-
+        import json,urllib.request;
+        t=open('/run/tap-creds/token').read().strip();
+        r=urllib.request.urlopen(urllib.request.Request('http://169.254.170.2{{ tap_creds_path }}',headers={'Authorization':t}),timeout=30);
+        b=json.load(r);
+        print('ok' if set(b)=={'AccessKeyId','SecretAccessKey','Token','Expiration'} else 'bad shape')
+  register: tap_creds_probe
+  changed_when: false
+  failed_when: tap_creds_probe.rc != 0 or (tap_creds_probe.stdout | trim) != 'ok'
+  no_log: true

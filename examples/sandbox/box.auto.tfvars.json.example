@@ -75,6 +75,9 @@
       "patch_window": "sun 06:00Z",
       "reboot_policy": "in-window",
       "live_patching": false
+    },
+    "app_network": {
+      "subnet": "172.30.255.0/28"
     }
   },
   "box": {

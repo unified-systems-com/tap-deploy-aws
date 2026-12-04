@@ -1,0 +1,36 @@
+#!/bin/bash
+# Managed by tap-deploy-aws (tap#1499, Q81a). The container-credentials path, and nothing more:
+#   nat    PREROUTING: on the app bridge only, 169.254.170.2:80 -> {{ tap_app_gateway }}:{{ tap_creds_port }}
+#   filter INPUT:      {{ tap_creds_port }} accepted only from the app bridge to its gateway; dropped otherwise
+# route_localnet is never enabled: the listener is on the gateway address, not loopback.
+set -euo pipefail
+IPT=/usr/sbin/iptables
+BR={{ tap_app_bridge }}
+GW={{ tap_app_gateway }}
+PORT={{ tap_creds_port }}
+
+remove() {
+  $IPT -t nat -D PREROUTING -j TAP-CREDS 2>/dev/null || true
+  $IPT -t nat -F TAP-CREDS 2>/dev/null || true
+  $IPT -t nat -X TAP-CREDS 2>/dev/null || true
+  $IPT -D INPUT -j TAP-CREDS 2>/dev/null || true
+  $IPT -F TAP-CREDS 2>/dev/null || true
+  $IPT -X TAP-CREDS 2>/dev/null || true
+}
+
+apply() {
+  remove
+  $IPT -t nat -N TAP-CREDS
+  $IPT -t nat -A TAP-CREDS -i "$BR" -d 169.254.170.2/32 -p tcp --dport 80 -j DNAT --to-destination "$GW:$PORT"
+  $IPT -t nat -I PREROUTING 1 -j TAP-CREDS
+  $IPT -N TAP-CREDS
+  $IPT -A TAP-CREDS -i "$BR" -d "$GW/32" -p tcp --dport "$PORT" -j ACCEPT
+  $IPT -A TAP-CREDS -p tcp --dport "$PORT" -j DROP
+  $IPT -I INPUT 1 -j TAP-CREDS
+}
+
+case "${1:-}" in
+  apply) apply ;;
+  remove) remove ;;
+  *) echo "usage: $0 apply|remove" >&2; exit 64 ;;
+esac

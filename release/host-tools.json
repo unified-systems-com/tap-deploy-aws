@@ -1,0 +1,17 @@
+{
+  "description": "What this deploy release installs on the host, besides the stock image's packages (req-tap-aws-shape-5). The release's SBOM is generated from this list plus bootstrap/requirements.txt; generating it is PENDING the release workflow (X2, tap#1473).",
+  "python_environment": {
+    "path": "/opt/tap-deploy/ansible",
+    "requirements": "bootstrap/requirements.txt",
+    "hash_locked": true
+  },
+  "binaries": [
+    {"name": "docker-compose (CLI plugin)", "version": "see playbook/group_vars/all.yml compose_version", "verified_by": "published sha256"}
+  ],
+  "host_tools": [
+    {"path": "tools/validate_declaration.py", "run_by": "the CLI and tap-stack.service (ExecStartPre)"},
+    {"path": "tools/record_check.py", "run_by": "the boot_record role and tap-stack.service, inside the app image"},
+    {"path": "tools/creds_endpoint.py", "run_by": "tap-creds-endpoint.service", "issue": "tap#1499"},
+    {"path": "playbook/roles/creds_endpoint/templates/creds-firewall.sh.j2", "installed_as": "/usr/local/libexec/tap-box/creds-firewall.sh", "run_by": "tap-creds-firewall.service", "issue": "tap#1499"}
+  ]
+}

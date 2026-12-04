@@ -21,7 +21,7 @@
     - role: compose              # 3. pinned Compose plugin
     - role: secrets_source       # 3. aws-secrets-source, pinned and hash-locked (PENDING tap#1499)
     - role: sshd_local           # 3. localhost-only sshd for the ssm channel
-    - role: creds_endpoint       # 4. scoped container credentials before the fetch (PENDING tap#1499)
+    - role: creds_endpoint       # 4. scoped container credentials before the fetch (tap#1499)
     - role: boot_record          # 5. fetch, verify, keep; pointer envelopes (PENDING tap#1512, tap#1498)
     - role: stack                # 6-9. bootstrap password, compose, systemd, start, gate
       vars:

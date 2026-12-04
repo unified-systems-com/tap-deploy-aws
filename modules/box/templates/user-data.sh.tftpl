@@ -13,6 +13,7 @@ DEPLOY_COMMIT='${deploy_commit}'
 SRC=/opt/tap-deploy/src
 VENV=/opt/tap-deploy/ansible
 INCOMING=/var/lib/tap-deploy/incoming-declaration.json
+BOX_FACTS=/var/lib/tap-deploy/box-facts.json
 LOG=/var/log/tap-deploy-first-boot.log
 
 exec > >(tee -a "$LOG") 2>&1
@@ -35,6 +36,8 @@ dnf -y install git "$PY_PKG" >/dev/null
 install -d -m 0700 /var/lib/tap-deploy /opt/tap-deploy
 echo '${declaration_json_b64}' | base64 -d > "$INCOMING"
 chmod 0600 "$INCOMING"
+echo '${box_facts_json_b64}' | base64 -d > "$BOX_FACTS"
+chmod 0600 "$BOX_FACTS"
 
 rm -rf -- "$SRC"
 git init -q "$SRC"
