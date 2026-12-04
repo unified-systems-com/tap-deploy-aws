@@ -143,3 +143,13 @@ def test_no_region_refuses_to_start(tmp_path, monkeypatch, caplog):
     with caplog.at_level(logging.ERROR):
         assert creds_endpoint.main(argv) == 2
     assert "no AWS region" in caplog.text
+
+
+def test_the_ruled_margin_reassumes_at_1800_seconds_left_and_not_before(clock):
+    sts = FakeSts(lambda: clock["t"])  # one-hour credentials
+    cache = CredentialCache(sts, timedelta(seconds=1800), now=lambda: clock["t"])
+    first = cache.get()["AccessKeyId"]
+    clock["t"] += timedelta(seconds=1799)  # 1801 s left: cached
+    assert cache.get()["AccessKeyId"] == first and sts.calls == 1
+    clock["t"] += timedelta(seconds=1)  # exactly 1800 s left: re-assumed
+    assert cache.get()["AccessKeyId"] != first and sts.calls == 2

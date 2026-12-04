@@ -60,7 +60,11 @@ tap_box_facts: /var/lib/tap-deploy/box-facts.json
 tap_creds_port: 51679                   # any port but 80; the containers only ever see 169.254.170.2:80
 tap_creds_path: /tap/creds
 tap_creds_dir: /run/tap-box/creds       # tmpfs; holds the per-start bearer token, bind-mounted read-only
-# Re-assume the app secrets role this long before the cached credentials expire. A limit: PROPOSED
-# 300 s, awaiting the maintainer's approval (too short and a container may be handed credentials that
-# expire mid-request; too long and STS is called more often than needed).
-tap_creds_refresh_before_seconds: 300
+# Re-assume the app secrets role once this much or less remains on the cached credentials. 1800 s,
+# ruled by the maintainer (aws-box Q83, 2026-12-04). Why: botocore's container provider refreshes 15
+# minutes before expiry (advisory) and 10 minutes before (mandatory). At 1800 s a client always gets
+# credentials with at least 30 minutes left, and the service calls STS about twice an hour on the
+# one-hour AssumeRole session. If this drops below 900 s, clients are handed credentials already
+# inside botocore's refresh windows, so every AWS call re-fetches from this service. If it rises
+# toward the session length (3600 s), the cache stops caching and every request calls STS.
+tap_creds_refresh_before_seconds: 1800
