@@ -35,18 +35,12 @@
   changed_when: "'created' in tap_bootstrap_pw.stdout"
   no_log: true
 
-- name: Refuse to render while a tap-nginx setting or limit is unset (tmpfs size, log rotation pending)
+- name: Refuse to render while a tap-nginx setting is unset
   ansible.builtin.fail:
     msg: >-
-      Not approved yet, so not set: {{
-      ((tap_nginx_settings | dict2items | selectattr('value', 'none') | map(attribute='key') | list)
-       + (['tap_nginx_run_tmpfs_size'] if tap_nginx_run_tmpfs_size is none else [])
-       + (['tap_nginx_log_max_size'] if tap_nginx_log_max_size is none else [])
-       + (['tap_nginx_log_max_file'] if tap_nginx_log_max_file is none else [])) | join(', ') }}.
-      Each is a limit that needs a measured number; set it in group_vars once ruled.
-  when: >-
-    (tap_nginx_settings | dict2items | selectattr('value', 'none') | list | length > 0)
-    or tap_nginx_run_tmpfs_size is none or tap_nginx_log_max_size is none or tap_nginx_log_max_file is none
+      tap-nginx settings not set: {{ tap_nginx_settings | dict2items | selectattr('value', 'none')
+      | map(attribute='key') | join(', ') }}.
+  when: tap_nginx_settings | dict2items | selectattr('value', 'none') | list | length > 0
 
 - name: Render the runtime definition
   ansible.builtin.template:

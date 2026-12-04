@@ -28,10 +28,6 @@ def _render(**over):
         tap_app_plan=plan(DECL["app_network"]["subnet"]),
         tap_alb_subnet_cidrs=["10.0.0.0/21", "10.0.8.0/21"],
         tap_record_id="x1",
-        # Stand-ins for the three pending limits (the stack role refuses while they are null).
-        tap_nginx_run_tmpfs_size="TMPFS",
-        tap_nginx_log_max_size="LOGSIZE",
-        tap_nginx_log_max_file="LOGFILES",
     )
     ctx.update(over)
     src = (ROOT / "playbook/roles/stack/templates/compose.yml.j2").read_text()
@@ -58,8 +54,8 @@ def test_the_edge_is_hardened():
     nginx = _render()["services"]["nginx"]
     assert nginx["read_only"] is True and nginx["cap_drop"] == ["ALL"]
     assert nginx["security_opt"] == ["no-new-privileges:true"]
-    assert nginx["tmpfs"] == ["/run/tap-nginx:uid=101,gid=101,mode=0700,noexec,nosuid,size=TMPFS"]
-    assert nginx["logging"] == {"driver": "json-file", "options": {"max-size": "LOGSIZE", "max-file": "LOGFILES"}}
+    assert nginx["tmpfs"] == ["/run/tap-nginx:uid=101,gid=101,mode=0700,noexec,nosuid"]
+    assert "logging" not in nginx
     assert nginx["ports"] == ["443:8443"]
 
 
@@ -70,6 +66,10 @@ def test_gunicorn_trusts_forwarded_headers_only_from_the_edge():
     assert "FORWARDED_ALLOW_IPS" not in web
 
 
-def test_the_pending_limits_are_unset_in_the_release():
-    assert GROUP_VARS["tap_nginx_run_tmpfs_size"] is None
-    assert GROUP_VARS["tap_nginx_log_max_size"] is None and GROUP_VARS["tap_nginx_log_max_file"] is None
+def test_the_edge_tmpfs_and_logs_are_deliberately_unbounded():
+    nginx = _render()["services"]["nginx"]
+    assert not any("size=" in m for m in nginx["tmpfs"])
+    assert "max-size" not in json.dumps(nginx) and "max-file" not in json.dumps(nginx)
+    src = (ROOT / "playbook/roles/stack/templates/compose.yml.j2").read_text()
+    assert "Deliberately unbounded per aws-box Q90" in src and "tap#1648" in src
+    assert not any(k.startswith("tap_nginx_log_") or k == "tap_nginx_run_tmpfs_size" for k in GROUP_VARS)

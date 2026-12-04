@@ -34,7 +34,7 @@ locals {
   })
 
   # The tap-nginx ALB health path: answered by tap-nginx from its own configuration, never forwarded
-  # to TAP (req-tap-aws-tls-9). PENDING the tap-nginx image build: this path must match its config.
+  # to TAP (req-tap-aws-tls-9). Matches the tap-nginx image (tap PR 1637).
   alb_health_path = "/.tap-nginx/alive"
 
   secret_arn_prefix = "arn:${local.partition}:secretsmanager:${local.region}:${local.account}:secret:${var.secrets.prefix}"

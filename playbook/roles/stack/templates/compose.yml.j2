@@ -96,13 +96,11 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # Deliberately unbounded per aws-box Q90 (2026-12-04): no size= on this tmpfs and no logging
+    # options (Docker's default json-file, unbounded). Presumed safety limits have broken things
+    # elsewhere; measured bounds are tracked in tap#1648.
     tmpfs:
-      - /run/tap-nginx:uid={{ tap_nginx_uid }},gid={{ tap_nginx_gid }},mode=0700,noexec,nosuid,size={{ tap_nginx_run_tmpfs_size }}
-    logging:
-      driver: json-file
-      options:
-        max-size: "{{ tap_nginx_log_max_size }}"
-        max-file: "{{ tap_nginx_log_max_file }}"
+      - /run/tap-nginx:uid={{ tap_nginx_uid }},gid={{ tap_nginx_gid }},mode=0700,noexec,nosuid
     networks:
       default:
         ipv4_address: {{ tap_app_plan.fixed.nginx }}   # pinned (Q87, tools/address_plan.py)

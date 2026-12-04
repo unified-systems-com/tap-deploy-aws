@@ -25,7 +25,7 @@ compose_sha256:
 aws_secrets_source_version: PENDING
 aws_secrets_source_requirements: PENDING   # a --require-hashes requirements file shipped in this repo
 
-# The ALB health path tap-nginx answers itself (req-tap-aws-tls-9). PENDING the tap-nginx image.
+# The ALB health path tap-nginx answers itself (req-tap-aws-tls-9; tap PR 1637, location = /.tap-nginx/alive).
 tap_nginx_health_path: /.tap-nginx/alive
 
 # The start's health gate: how long `manage.py health --set readiness` may take to pass after the
@@ -94,13 +94,3 @@ tap_nginx_settings:
 # tap-nginx runs as uid 101; the host tls/ directory is its, 0700 (the image refuses one it cannot write).
 tap_nginx_uid: 101
 tap_nginx_gid: 101
-
-# PENDING (not yet approved; each is a limit that needs a measured number). The stack role refuses to
-# render the runtime while any is null.
-#   tap_nginx_run_tmpfs_size: the /run/tap-nginx tmpfs, the hard bound on bodies and responses nginx
-#     buffers to disk (too small: large responses fail; too large: memory the box does not have).
-#   tap_nginx_log_max_size / tap_nginx_log_max_file: the json-file log rotation (too small: evidence
-#     rotates away before anyone reads it; too large: the root volume fills).
-tap_nginx_run_tmpfs_size: null
-tap_nginx_log_max_size: null
-tap_nginx_log_max_file: null
