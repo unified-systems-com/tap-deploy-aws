@@ -1,0 +1,4 @@
+# aws-secrets-source, pinned by this deploy release (req-tap-aws-secrets-6; aws-box Q92a).
+# Release aws-secrets-source-v0.2.1 (tap-build-dependencies PR 15); SLSA provenance from the org's
+# release lane (gh attestation verify --owner unified-systems-com).
+aws-secrets-source @ https://github.com/unified-systems-com/tap-build-dependencies/releases/download/aws-secrets-source-v0.2.1/aws_secrets_source-0.2.1-py3-none-any.whl

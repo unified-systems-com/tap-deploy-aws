@@ -19,11 +19,15 @@ compose_sha256:
   x86_64: e14235d9c622c5bd57eb8adeed4a0f7308c7f3862e6812dd843f6fe27f1307cc
   aarch64: e3afd91588e494ff309fced4ad40c5fa93ababe54c1c2eeffe90865719d8d0db
 
-# aws-secrets-source (req-tap-aws-secrets-6): installed pre-boot, pinned and hash-locked, never baked.
-# PENDING tap#1499: no wheel-lane release exists yet (tap-plugin-aws-secrets-source has no release);
-# the secrets_source role refuses to run while these are PENDING.
-aws_secrets_source_version: PENDING
-aws_secrets_source_requirements: PENDING   # a --require-hashes requirements file shipped in this repo
+# aws-secrets-source (req-tap-aws-secrets-6): installed before boot, pinned and hash-locked, never baked.
+# Release aws-secrets-source-v0.2.1 (aws-box Q92a). The requirements file hash-locks the wheel and its
+# declared dependency boto3 with boto3's own closure (tap-web ships no cloud SDK; the shared
+# urllib3/python-dateutil/six pins equal core's uv.lock), the same set on amd64 and arm64.
+aws_secrets_source_version: 0.2.1
+aws_secrets_source_requirements: release/secret-source/requirements.txt
+# The install itself is blocked on a core change (see roles/secrets_source): core has no hash-checked
+# install path for a bootstrap secret source and no writable package path beside a read-only /app/.venv.
+aws_secrets_source_install_available: false
 
 # The ALB health path tap-nginx answers itself (req-tap-aws-tls-9; tap PR 1637, location = /.tap-nginx/alive).
 tap_nginx_health_path: /.tap-nginx/alive

@@ -3,35 +3,18 @@
 # any image. Installed by running the release's own app image (TAP's own tooling, inside the
 # container), so the host gets no TAP or plugin Python.
 #
-# PENDING tap#1499: the writable package path the app container reads at start, and the wheel-lane
-# release of aws-secrets-source. Until both exist this role refuses, rather than silently skipping.
-- name: Refuse while the aws-secrets-source pin is pending
+# BLOCKED on core (aws-box Q92a review, 2026-12-04). The release is pinned and hash-locked
+# (group_vars, release/secret-source/requirements.txt), but core offers no supported way to install it
+# on this box:
+# - the only core hook is docker/entrypoint.sh's TAP_SECRET_SOURCE_DISTS, a list of `uv pip install`
+#   targets with no hash contract (hashes would only be checked by smuggling `-r <file>` into it);
+# - it installs into /app/.venv, which the box runs read-only (req-tap-aws-runtime-1, -bake-immutable-env-1);
+#   core has no separate writable package path (pre-boot's record plugin installs need one too).
+# Both are tap changes. Until they land this role refuses rather than invent a mechanism.
+- name: Refuse while core has no hash-checked, writable install path for the secret source
   ansible.builtin.fail:
     msg: >-
-      aws-secrets-source is not pinned in this deploy release yet (PENDING tap#1499: no wheel-lane
-      release, and the app container's writable package path is not defined). Secrets cannot resolve.
-  when: aws_secrets_source_version == 'PENDING' or aws_secrets_source_requirements == 'PENDING'
-
-- name: Install aws-secrets-source into the writable package path, hash-locked
-  ansible.builtin.command:
-    argv:
-      - docker
-      - run
-      - --rm
-      - --network=bridge
-      - -v
-      - "{{ tap_data_mount }}/staging/pkgs:/target"
-      - -v
-      - "{{ tap_deploy_src }}/{{ aws_secrets_source_requirements }}:/req.txt:ro"
-      - --entrypoint
-      - uv
-      - "{{ decl.release.images.web }}"
-      - pip
-      - install
-      - --require-hashes
-      - --no-deps
-      - --target
-      - /target
-      - -r
-      - /req.txt
-  changed_when: true
+      aws-secrets-source {{ aws_secrets_source_version }} is pinned ({{ aws_secrets_source_requirements }}), but core
+      has no hash-checked install path for a bootstrap secret source and no writable package path beside the read-only
+      /app/.venv. That is a tap change; nothing is installed.
+  when: not aws_secrets_source_install_available
