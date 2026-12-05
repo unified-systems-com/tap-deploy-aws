@@ -51,7 +51,18 @@ resource "aws_instance" "box" {
     # (req-tap-aws-os-update), and replacement is a deliberate run, never a side effect of a newer
     # image appearing in the SSM parameter.
     ignore_changes = [user_data, ami]
+
+    # The image is chosen by os.architecture and the size by instance_type; EC2 refuses a mismatch
+    # only at launch, so the plan checks it (an arm64 t4g with an x86_64 image, say).
+    precondition {
+      condition     = contains(data.aws_ec2_instance_type.box.supported_architectures, var.os.architecture)
+      error_message = "instance_type ${var.instance_type} supports ${join(", ", data.aws_ec2_instance_type.box.supported_architectures)}, not os.architecture ${var.os.architecture}."
+    }
   }
+}
+
+data "aws_ec2_instance_type" "box" {
+  instance_type = var.instance_type
 }
 
 resource "aws_ebs_volume" "data" {

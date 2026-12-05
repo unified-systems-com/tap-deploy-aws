@@ -2,17 +2,17 @@
   "region": "us-gov-west-1",
   "declaration": {
     "release": {
-      "core_tag": "v0.6.4",
-      "core_commit": "85577c0c3b2414da843ea72e54834b2ba097ef45",
+      "core_tag": "v0.6.7",
+      "core_commit": "1d1d2b91b22182759335ad84d07c82f15e10a748",
       "images": {
-        "web": "ghcr.io/unified-systems-com/tap-web@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-        "db": "ghcr.io/unified-systems-com/tap-db@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-        "nginx": "ghcr.io/unified-systems-com/tap-nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        "web": "ghcr.io/unified-systems-com/tap-web@sha256:cb258679e292f09d22145024e610d02a6eabc213545bf517c8dfa25a210a7e97",
+        "db": "ghcr.io/unified-systems-com/tap-db@sha256:ec2a4ec509854c1f6b6e95ce5e76c574cdcf4e8133d707501a77cd1aefd38caf",
+        "nginx": "ghcr.io/unified-systems-com/tap-nginx@sha256:6d7cde2d839e1d530e9b9755896e893e3667a640d94bbe4cbb1056e21f677b13"
       }
     },
     "os": {
       "release": "al2027",
-      "architecture": "x86_64"
+      "architecture": "arm64"
     },
     "image_registry": {
       "host": "ghcr.io",
