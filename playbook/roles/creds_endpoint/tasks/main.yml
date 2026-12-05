@@ -1,0 +1,120 @@
+# The scoped container-credentials service (tap#1499; req-tap-aws-secrets; first boot step 4,
+# started before the record fetch, req-tap-aws-first-boot-6). Q81a/Q82a, 2026-12-04:
+# - the app containers' bridge is pre-created from the declared subnet; the service listens only on
+#   its gateway address, on a non-80 port;
+# - iptables DNATs the containers' 169.254.170.2:80 on that bridge to gateway:port, and accepts that
+#   port only from that bridge (dropped from everywhere else); route_localnet is never enabled;
+# - the containers present a per-start random bearer token from a read-only bind mount.
+# imds.containers stays denied: no container reaches the instance's own credentials.
+- name: Read the box facts user-data handed the host
+  ansible.builtin.slurp:
+    src: "{{ tap_box_facts }}"
+  register: tap_box_facts_raw
+
+- name: Derive the app network's address plan from the declared subnet (Q87; tools/address_plan.py)
+  ansible.builtin.command:
+    argv: ["{{ tap_ansible_venv }}/bin/python", "{{ tap_deploy_src }}/tools/address_plan.py", "{{ decl.app_network.subnet }}"]
+  register: tap_plan_cmd
+  changed_when: false
+
+- name: Expose the facts
+  ansible.builtin.set_fact:
+    tap_app_secrets_role_arn: "{{ (tap_box_facts_raw.content | b64decode | from_json).app_secrets_role_arn }}"
+    tap_box_region: "{{ (tap_box_facts_raw.content | b64decode | from_json).region }}"
+    tap_alb_subnet_cidrs: "{{ (tap_box_facts_raw.content | b64decode | from_json).alb_subnet_cidrs }}"
+    tap_app_plan: "{{ tap_plan_cmd.stdout | from_json }}"
+    tap_app_gateway: "{{ (tap_plan_cmd.stdout | from_json).gateway }}"
+
+- name: Read the app network, if it exists
+  ansible.builtin.command:
+    argv:
+      - docker
+      - network
+      - inspect
+      - --format
+      - "{{ '{{' }}(index .IPAM.Config 0).Subnet{{ '}}' }} {{ '{{' }}(index .IPAM.Config 0).IPRange{{ '}}' }}"
+      - "{{ tap_app_network_name }}"
+  register: tap_app_network
+  changed_when: false
+  failed_when: false
+
+- name: Refuse an app network whose subnet or dynamic range differs from the plan
+  ansible.builtin.fail:
+    msg: >-
+      Network {{ tap_app_network_name }} exists with subnet and ip-range "{{ tap_app_network.stdout | trim }}", but the
+      plan says "{{ tap_app_plan.subnet }} {{ tap_app_plan.ip_range }}"; refusing to change it under running containers.
+  when: tap_app_network.rc == 0 and (tap_app_network.stdout | trim) != (tap_app_plan.subnet ~ ' ' ~ tap_app_plan.ip_range)
+
+- name: Create the app network with a fixed bridge name
+  ansible.builtin.command:
+    argv:
+      - docker
+      - network
+      - create
+      - --driver=bridge
+      - "--subnet={{ decl.app_network.subnet }}"
+      - "--gateway={{ tap_app_gateway }}"
+      # One-off containers only ever get an address from the upper half (Q87).
+      - "--ip-range={{ tap_app_plan.ip_range }}"
+      - "--opt=com.docker.network.bridge.name={{ tap_app_bridge }}"
+      - "{{ tap_app_network_name }}"
+  when: tap_app_network.rc != 0
+  changed_when: true
+
+- name: Install the host tool's directory
+  ansible.builtin.file:
+    path: /usr/local/libexec/tap-box
+    state: directory
+    mode: "0755"
+
+- name: Install the firewall rules script
+  ansible.builtin.template:
+    src: creds-firewall.sh.j2
+    dest: /usr/local/libexec/tap-box/creds-firewall.sh
+    mode: "0755"
+  notify: Restart the credentials service
+
+- name: Install the firewall and service units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [tap-creds-firewall.service, tap-creds-endpoint.service]
+  notify: Restart the credentials service
+
+- name: Run the firewall rules and the service
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: [tap-creds-firewall.service, tap-creds-endpoint.service]
+
+- name: Apply changed units now, before proving the path
+  ansible.builtin.meta: flush_handlers
+
+# End to end, from a container on the app network: 169.254.170.2:80 reaches the service, which
+# answers with the app secrets role's credentials. The body is never printed.
+- name: Prove a container on the app network gets credentials through 169.254.170.2
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - "--network={{ tap_app_network_name }}"
+      - -v
+      - "{{ tap_creds_dir }}:/run/tap-creds:ro"
+      - --entrypoint
+      - python
+      - "{{ decl.release.images.web }}"
+      - -c
+      - >-
+        import json,urllib.request;
+        t=open('/run/tap-creds/token').read().strip();
+        r=urllib.request.urlopen(urllib.request.Request('http://169.254.170.2{{ tap_creds_path }}',headers={'Authorization':t}),timeout=30);
+        b=json.load(r);
+        print('ok' if set(b)=={'AccessKeyId','SecretAccessKey','Token','Expiration'} else 'bad shape')
+  register: tap_creds_probe
+  changed_when: false
+  failed_when: tap_creds_probe.rc != 0 or (tap_creds_probe.stdout | trim) != 'ok'
+  no_log: true

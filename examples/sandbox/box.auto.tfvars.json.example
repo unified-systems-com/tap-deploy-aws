@@ -1,0 +1,126 @@
+{
+  "region": "us-gov-west-1",
+  "declaration": {
+    "release": {
+      "core_tag": "v0.6.4",
+      "core_commit": "85577c0c3b2414da843ea72e54834b2ba097ef45",
+      "images": {
+        "web": "ghcr.io/unified-systems-com/tap-web@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "db": "ghcr.io/unified-systems-com/tap-db@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "nginx": "ghcr.io/unified-systems-com/tap-nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    "os": {
+      "release": "al2027",
+      "architecture": "x86_64"
+    },
+    "image_registry": {
+      "host": "ghcr.io",
+      "credential": null
+    },
+    "boot_record": {
+      "repo_url": "https://github.com/unified-systems-com/tap-sandbox-boot",
+      "path": "x1.boot.json",
+      "commit": "0000000000000000000000000000000000000000",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "credential": "tap-ami-x1/boot-repo-token"
+    },
+    "secrets": {
+      "prefix": "tap-ami-x1/",
+      "entries": [
+        "boot-repo-token",
+        "okta-client-secret"
+      ]
+    },
+    "access": {
+      "channels": [
+        "ssm"
+      ],
+      "break_glass": {
+        "trusted_principal_arns": [
+          "arn:aws-us-gov:iam::000000000000:role/example-break-glass"
+        ],
+        "require_mfa": false
+      }
+    },
+    "hostname": "x1.tap-ami.git-serious.com",
+    "tls": {
+      "mode": "external-terminator",
+      "terminator": "terraform-alb",
+      "backend": "tls-self-issued",
+      "certificate": {
+        "existing_arn": null,
+        "request": true
+      }
+    },
+    "backup": {
+      "dump": {
+        "cadence": "daily",
+        "keep": 7
+      },
+      "snapshots": {
+        "cadence": "daily",
+        "retention_days": 35,
+        "vault_lock": "governance",
+        "cross_account_copy": null
+      }
+    },
+    "kms": {
+      "mode": "aws-managed",
+      "key_arn": null
+    },
+    "imds": {
+      "containers": "denied"
+    },
+    "fips": true,
+    "updates": {
+      "patch_window": "sun 06:00Z",
+      "reboot_policy": "in-window",
+      "live_patching": false
+    },
+    "app_network": {
+      "subnet": "172.30.255.0/28"
+    }
+  },
+  "box": {
+    "name_prefix": "tap-ami-x1",
+    "tags": {
+      "session": "aws-box",
+      "tap-ami": "x1"
+    },
+    "instance_type": "t4g.medium",
+    "root_volume": {
+      "size_gib": 20,
+      "type": "gp3"
+    },
+    "data_volume": {
+      "size_gib": 20,
+      "type": "gp3",
+      "iops": 3000,
+      "throughput": 125
+    },
+    "network": {
+      "vpc_id": "vpc-0123456789abcdef0",
+      "box_subnet_id": "subnet-0123456789abcdef0",
+      "alb_subnet_ids": [
+        "subnet-0123456789abcdef0",
+        "subnet-0fedcba9876543210"
+      ],
+      "alb_client_cidrs": [
+        "10.0.0.0/16"
+      ]
+    },
+    "private_zone": {
+      "create": true,
+      "existing_zone_id": null
+    },
+    "idp_provider_ids": [
+      "okta"
+    ],
+    "session_log_retention_days": 90,
+    "deploy_repo_url": "https://github.com/unified-systems-com/tap-deploy-aws",
+    "deploy_commit": "0000000000000000000000000000000000000000",
+    "_sizing_note": "instance_type, root_volume.size_gib and data_volume size/iops/throughput are required launch settings with no default (req-tap-aws-sizing). Sandbox values ruled 2026-12-03 (Q75): t4g.medium (arm64; tap-web and tap-db publish arm64), 20 GiB gp3 root, 20 GiB gp3 data at the included 3000 IOPS / 125 MB/s.",
+    "secret_recovery_window_days": 7
+  }
+}

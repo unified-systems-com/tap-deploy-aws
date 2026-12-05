@@ -1,0 +1,76 @@
+# The remote's peeled tag must name the pinned commit, before anything is cloned or moved
+# (req-tap-aws-runtime-10). ls-remote lists `refs/tags/<tag>^{}` for an annotated tag (the commit it
+# peels to) and only `refs/tags/<tag>` for a lightweight one.
+- name: Read the remote's core tag
+  ansible.builtin.command:
+    argv: [git, ls-remote, "{{ tap_core_repo_url }}", "refs/tags/{{ decl.release.core_tag }}", "refs/tags/{{ decl.release.core_tag }}^{}"]
+  register: tap_remote_tag
+  changed_when: false
+
+- name: Peel the remote tag to its commit
+  ansible.builtin.set_fact:
+    tap_remote_tag_commit: >-
+      {{ (tap_remote_tag.stdout_lines | select('search', '\^\{\}$') | list
+          or tap_remote_tag.stdout_lines | select('search', 'refs/tags/' ~ decl.release.core_tag ~ '$') | list
+          or ['']) | first | split | first | default('') }}
+
+- name: Refuse a core tag that does not name the pinned commit
+  ansible.builtin.fail:
+    msg: >-
+      The core tag {{ decl.release.core_tag }} at {{ tap_core_repo_url }} names
+      {{ tap_remote_tag_commit or 'nothing (no such tag)' }}, but the deploy release pins {{ decl.release.core_commit }}.
+      Nothing was cloned or moved.
+  when: tap_remote_tag_commit != decl.release.core_commit
+
+- name: Is there a checkout already?
+  ansible.builtin.stat:
+    path: "{{ tap_src_dir }}/.git"
+  register: tap_checkout_git
+
+- name: Clone tap (public; no credential) without checking anything out yet
+  ansible.builtin.command:
+    argv: [git, clone, --no-checkout, "{{ tap_core_repo_url }}", "{{ tap_src_dir }}"]
+  when: not tap_checkout_git.stat.exists
+  changed_when: true
+
+- name: Fetch the pinned commit's tag
+  ansible.builtin.command:
+    argv: [git, -C, "{{ tap_src_dir }}", fetch, --quiet, origin, "refs/tags/{{ decl.release.core_tag }}:refs/tags/{{ decl.release.core_tag }}"]
+  changed_when: false
+
+- name: Read the checkout's current commit
+  ansible.builtin.command:
+    argv: [git, -C, "{{ tap_src_dir }}", rev-parse, --verify, --quiet, HEAD]
+  register: tap_current_commit
+  changed_when: false
+  failed_when: false
+
+# A clone made just now (--no-checkout) has a HEAD but no working tree yet: it has no local work and
+# always gets checked out. An existing checkout moves only when it is not already at the pinned commit.
+- name: Decide whether the checkout must move
+  ansible.builtin.set_fact:
+    tap_checkout_fresh: "{{ not tap_checkout_git.stat.exists }}"
+    tap_checkout_from: "{{ tap_current_commit.stdout | trim }}"
+    tap_checkout_moves: >-
+      {{ (not tap_checkout_git.stat.exists) or tap_current_commit.rc != 0
+         or (tap_current_commit.stdout | trim) != decl.release.core_commit }}
+
+- name: Keep the box's own mount points out of the checkout's status (local exclude, not a commit)
+  ansible.builtin.lineinfile:
+    path: "{{ tap_src_dir }}/.git/info/exclude"
+    line: "{{ item }}"
+    create: true
+    mode: "0644"
+  loop: "{{ tap_checkout_box_paths }}"
+
+- name: Look for local work (first check, before any state changes)
+  ansible.builtin.include_tasks: local_work.yml
+  when: tap_checkout_moves | bool and not (tap_checkout_fresh | bool)
+
+- name: Stop before changing anything when the checkout holds local work (req-tap-aws-app-update-15)
+  ansible.builtin.fail:
+    msg: |-
+      The checkout at {{ tap_src_dir }} holds local work, so it was NOT moved to {{ decl.release.core_tag }} and nothing
+      else was changed. Commit, push, move or drop it yourself, then run the update again.
+      {{ tap_local_work_report }}
+  when: tap_checkout_moves | bool and not (tap_checkout_fresh | bool) and tap_local_work_found | bool

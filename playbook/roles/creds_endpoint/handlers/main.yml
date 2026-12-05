@@ -1,0 +1,6 @@
+- name: Restart the credentials service
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+    daemon_reload: true
+  loop: [tap-creds-firewall.service, tap-creds-endpoint.service]

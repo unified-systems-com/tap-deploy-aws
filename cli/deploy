@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""deploy: the one CLI every pipeline step calls (req-tap-aws-pipeline).
+
+The GitHub Actions workflow and the Jenkinsfile are thin wrappers around these subcommands; they run
+no terraform, ansible-playbook or aws command themselves (req-tap-aws-pipeline-1).
+
+First pass (phase 1, tap#1472): plan, apply, update-tap. The other operations in the spec's table
+are refused with the phase they arrive in; replace and restore-test are refused naming their issues.
+
+An environment directory holds the root Terraform configuration (with its own backend block) and
+`box.auto.tfvars.json`, whose "declaration" key is the box declaration and whose "box" key holds the
+account facts the module needs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+SCHEMA = REPO / "schema" / "declaration.schema.json"
+TFVARS = "box.auto.tfvars.json"
+
+REFUSED = {
+    "replace": "instance replacement arrives with Issue# 1526 - tap",
+    "restore-test": "restore testing arrives with Issue# 1525 - tap",
+}
+LATER = {
+    "update-db": "phase 4 (tap#1475)",
+    "update-host": "phase 4 (tap#1475)",
+    "backup": "phase 3 (tap#1474)",
+    "drift": "phase 2 (tap#1473)",
+    "status": "phase 2 (tap#1473)",
+    "preflight": "phase 2 (tap#1473)",
+    "grow-volume": "phase 4 (tap#1475)",
+    "install-certificate": "a TLS mode other than terraform-alb",
+    "restart": "phase 2 (tap#1473)",
+}
+# Typed parameters (req-tap-aws-access-3): an environment directory is a path with no shell metacharacters.
+SAFE_PATH = re.compile(r"^[A-Za-z0-9._/@+-]+$")
+
+
+class Refused(Exception):
+    pass
+
+
+def _env_dir(raw: str) -> Path:
+    if not SAFE_PATH.match(raw):
+        raise Refused(f"environment directory {raw!r} contains characters outside {SAFE_PATH.pattern}")
+    path = Path(raw).resolve()
+    if not (path / TFVARS).is_file():
+        raise Refused(f"{path} has no {TFVARS}")
+    return path
+
+
+def _load(env: Path) -> dict:
+    return json.loads((env / TFVARS).read_text())
+
+
+def _validate_declaration(env: Path) -> dict:
+    """The CLI's half of req-tap-aws-declaration-2: refuse before plan, naming the field."""
+    sys.path.insert(0, str(REPO / "tools"))
+    from validate_declaration import problems  # noqa: PLC0415
+
+    data = _load(env)
+    declaration = data.get("declaration")
+    if declaration is None:
+        raise Refused(f"{TFVARS} has no 'declaration'")
+    found = problems(declaration, json.loads(SCHEMA.read_text()))
+    if declaration.get("kms", {}).get("mode") == "aws-managed" and (
+        declaration.get("backup", {}).get("snapshots", {}).get("cross_account_copy")
+    ):
+        found.append(
+            "kms/backup: an AWS-managed key cannot be used for a cross-account snapshot copy; "
+            "declare kms.mode=customer, or drop backup.snapshots.cross_account_copy (req-tap-aws-kms-3)"
+        )
+    box = data.get("box") or {}
+    if not re.fullmatch(r"[0-9a-f]{40}", str(box.get("deploy_commit", ""))):
+        found.append("box/deploy_commit: must be a 40-hex commit; a branch or tag is refused (req-tap-aws-repos-2)")
+    if found:
+        raise Refused("the declaration is invalid:\n  " + "\n  ".join(found))
+    return data
+
+
+def _require_backend(env: Path) -> None:
+    """req-tap-aws-provision-3: the environment's root must declare a backend; the module declares none."""
+    for tf in env.glob("*.tf"):
+        if re.search(r'^\s*backend\s+"[a-z0-9_]+"', tf.read_text(), re.M):
+            return
+    raise Refused(f"{env} declares no Terraform backend; state must be shared and locked (req-tap-aws-provision-3)")
+
+
+def _run(argv: list[str], *, cwd: Path | None = None, env: dict | None = None) -> None:
+    print("+ " + " ".join(argv), flush=True)
+    subprocess.run(argv, cwd=cwd, env=env, check=True)
+
+
+def cmd_plan(args: argparse.Namespace) -> None:
+    env = _env_dir(args.env)
+    _validate_declaration(env)
+    _require_backend(env)
+    backend_config = Path(args.backend_config).resolve()
+    if not backend_config.is_file():
+        raise Refused(f"backend config {backend_config} does not exist")
+    _run(["terraform", "init", "-input=false", f"-backend-config={backend_config}"], cwd=env)
+    _run(["terraform", "plan", "-input=false", "-out=deploy.tfplan"], cwd=env)
+    print(f"plan written to {env / 'deploy.tfplan'}; apply only this file (req-tap-aws-pipeline-3)")
+
+
+def cmd_apply(args: argparse.Namespace) -> None:
+    env = _env_dir(args.env)
+    _validate_declaration(env)
+    plan = (env / "deploy.tfplan").resolve()
+    if not plan.is_file():
+        raise Refused("no reviewed plan file (deploy.tfplan); run `deploy plan` and have it approved first")
+    # PENDING X2 (tap#1473): the approval record binding the environment commit, deploy commit,
+    # rendered-inputs digest, record digest, image references and target installation
+    # (req-tap-aws-pipeline-3); refuse when any differs.
+    _run(["terraform", "apply", "-input=false", str(plan)], cwd=env)
+
+
+def _instance_id(env: Path) -> str:
+    out = subprocess.run(
+        ["terraform", "output", "-json", "box"], cwd=env, check=True, capture_output=True, text=True
+    ).stdout
+    return json.loads(out)["instance_id"]
+
+
+def cmd_update_tap(args: argparse.Namespace) -> None:
+    """TAP-Update over the ssm channel: SSH tunnelled through AWS-StartSSHSession, a key pushed
+    through EC2 Instance Connect for its 60-second validity, nothing persisted (req-tap-aws-access)."""
+    env = _env_dir(args.env)
+    data = _validate_declaration(env)
+    declaration, box = data["declaration"], data["box"]
+    if "ssm" not in declaration["access"]["channels"]:
+        raise Refused("update-tap over ssh or teleport is not implemented in this release")
+    instance = _instance_id(env)
+    if not re.fullmatch(r"i-[0-9a-f]{8,17}", instance):
+        raise Refused(f"unexpected instance id {instance!r}")
+    with tempfile.TemporaryDirectory(prefix="deploy-") as tmp:
+        key = Path(tmp) / "id"
+        _run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)])
+        decl_file = Path(tmp) / "declaration.json"
+        decl_file.write_text(json.dumps(declaration))
+        _run([
+            "aws", "ec2-instance-connect", "send-ssh-public-key",
+            "--instance-id", instance, "--instance-os-user", "ec2-user",
+            "--ssh-public-key", f"file://{key}.pub",
+        ])
+        proxy = (
+            "aws ssm start-session --target %h --document-name AWS-StartSSHSession "
+            "--parameters portNumber=%p"
+        )
+        inventory = Path(tmp) / "inventory"
+        inventory.write_text(
+            f"{instance} ansible_user=ec2-user ansible_ssh_private_key_file={key} "
+            f"ansible_ssh_common_args='-o ProxyCommand=\"{proxy}\" -o StrictHostKeyChecking=accept-new "
+            f"-o UserKnownHostsFile={tmp}/known_hosts'\n"
+        )
+        _run(
+            [
+                "ansible-playbook", "-i", str(inventory), "update-tap.yml",
+                "-e", f"tap_deploy_commit={box['deploy_commit']}",
+                "-e", "tap_deploy_src=/opt/tap-deploy/src",
+                "-e", "tap_pushed_declaration=/var/lib/tap-deploy/pushed-declaration.json",
+                "-e", f"tap_pushed_declaration_local={decl_file}",
+            ],
+            cwd=REPO / "playbook",
+        )
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="deploy", description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("plan", help="validate the declaration, init with the environment's backend, write a plan")
+    p.add_argument("env")
+    p.add_argument("--backend-config", required=True)
+    p.set_defaults(func=cmd_plan)
+    p = sub.add_parser("apply", help="apply the reviewed plan file, nothing else")
+    p.add_argument("env")
+    p.set_defaults(func=cmd_apply)
+    p = sub.add_parser("update-tap", help="TAP-Update over the declared channel")
+    p.add_argument("env")
+    p.set_defaults(func=cmd_update_tap)
+    for name in [*REFUSED, *LATER]:
+        sub.add_parser(name).set_defaults(func=None, refused=name)
+    args = parser.parse_args(argv)
+    try:
+        if args.func is None:
+            name = args.refused
+            reason = REFUSED.get(name) or f"not in this release; it arrives in {LATER[name]}"
+            raise Refused(f"`deploy {name}` is refused: {reason}")
+        for tool in ("terraform",) if args.command in ("plan", "apply") else ("terraform", "aws", "ansible-playbook", "ssh-keygen"):
+            if shutil.which(tool) is None:
+                raise Refused(f"{tool} is not on PATH")
+        args.func(args)
+    except Refused as exc:
+        print(f"deploy: refused: {exc}", file=sys.stderr)
+        return 2
+    except subprocess.CalledProcessError as exc:
+        print(f"deploy: {exc.cmd[0]} failed with exit {exc.returncode}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

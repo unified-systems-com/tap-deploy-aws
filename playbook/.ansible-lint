@@ -1,0 +1,4 @@
+# Repository convention: every play-wide variable carries the tap_ prefix (shared across roles by
+# design, from group_vars and the CLI), so the per-role prefix rule does not fit.
+skip_list:
+  - var-naming[no-role-prefix]

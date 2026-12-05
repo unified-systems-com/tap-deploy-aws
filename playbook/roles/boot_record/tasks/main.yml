@@ -1,0 +1,136 @@
+# Fetch, verify and keep the customer's boot record (req-tap-aws-boot-record, first boot step 5).
+# The fetch is TAP's own stage-0 (tap/boot_pointer.py) run inside the release's app image, so nothing
+# of TAP is installed on the host.
+#
+# Stage-0 standalone mode (tap#1512): repository + path + commit + sha256, no [[boot.records]]
+# manifest needed. A private record's token is named by a pointer envelope (data empty) in a host
+# tmpfs mounted as TAP_SECRETS_ROOT; stage-0 resolves the value in memory through aws-secrets-source
+# under the app secrets role, so nothing holding the token is written anywhere.
+# tap#1512 (merged; gated by tap_stage0_standalone_available). The fetch runs on the app network with
+# the container-credentials service's URI and token (tap#1499), started before it (first boot step 4).
+- name: Name the record
+  ansible.builtin.set_fact:
+    tap_record_id: "{{ decl.boot_record.path | basename | regex_replace('\\.boot\\.json$', '') }}"
+
+- name: Refuse while stage-0's standalone mode is switched off
+  ansible.builtin.fail:
+    msg: "Stage-0's standalone fetch (--repo --path --commit --sha256, tap#1512) is switched off in this release."
+  when: not tap_stage0_standalone_available
+
+- name: Prepare the stage-0 secrets root (host tmpfs; pointer envelopes only)
+  ansible.builtin.file:
+    path: "{{ tap_stage0_secrets_dir }}"
+    state: directory
+    owner: "{{ tap_web_uid }}"
+    group: "{{ tap_web_gid }}"
+    mode: "0750"
+
+- name: Write the pointer envelope for the record's token (no value; resolved in memory)
+  ansible.builtin.copy:
+    dest: "{{ tap_stage0_secrets_dir }}/boot_record.secret.json"
+    owner: "{{ tap_web_uid }}"
+    group: "{{ tap_web_gid }}"
+    mode: "0440"
+    content: "{{ envelope | to_nice_json }}"
+  vars:
+    envelope:
+      scope: tap_plugins.source
+      key: boot_record
+      kind: github_pat
+      data: {}
+      metadata:
+        source: aws_secrets_manager
+        source_ref:
+          secret_id: "{{ decl.boot_record.credential }}"
+  when: decl.boot_record.credential is not none
+
+- name: Prepare the directory the fetch writes the record into (the only thing it writes)
+  ansible.builtin.file:
+    path: "{{ tap_data_mount }}/staging/boot"
+    state: directory
+    owner: "{{ tap_web_uid }}"
+    group: "{{ tap_web_gid }}"
+    mode: "0770"
+
+# The fetch runs as a one-off container of the app image (aws-box Q97a): on the app network, with the
+# container-credentials service's URI and token exactly as web has them (the creds endpoint is already
+# running: first boot step 4), so the instance role never reaches it. For a private record,
+# tools/stage0_fetch.sh first installs the pinned secret source hash-checked into a throwaway tmpfs
+# target and puts it on the import path; nothing but the fetched record reaches the data volume.
+- name: Fetch the record with stage-0 inside the app image
+  ansible.builtin.command:
+    argv: "{{ tap_stage0_argv + (['boot_record'] if decl.boot_record.credential is not none else []) }}"
+  vars:
+    tap_stage0_argv:
+      - docker
+      - run
+      - --rm
+      - --user
+      - "{{ tap_web_uid }}:{{ tap_web_gid }}"
+      - "--network={{ tap_app_network_name }}"
+      - -e
+      - "AWS_CONTAINER_CREDENTIALS_FULL_URI=http://169.254.170.2{{ tap_creds_path }}"
+      - -e
+      - AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE=/run/tap-creds/token
+      - -v
+      - "{{ tap_creds_dir }}:/run/tap-creds:ro"
+      - -e
+      - TAP_SECRETS_ROOT=/run/tap-secrets
+      - -v
+      - "{{ tap_stage0_secrets_dir }}:/run/tap-secrets:ro"
+      - -v
+      - "{{ tap_deploy_src }}/release/secret-source:{{ tap_secret_source_mount }}:ro"
+      - -v
+      - "{{ tap_deploy_src }}/tools/stage0_fetch.sh:/usr/local/bin/tap-stage0-fetch:ro"
+      - --tmpfs
+      - "/tmp:mode=1777"
+      - -e
+      - "TAP_SECRET_SOURCE_REQUIREMENTS={{ tap_secret_source_mount }}/requirements.txt"
+      - -v
+      - "{{ tap_data_mount }}/staging/boot:/stage/boot"
+      - --entrypoint
+      - /bin/sh
+      - "{{ decl.release.images.web }}"
+      - /usr/local/bin/tap-stage0-fetch
+      - "{{ decl.boot_record.repo_url }}"
+      - "{{ decl.boot_record.path }}"
+      - "{{ decl.boot_record.commit }}"
+      - "{{ decl.boot_record.sha256 }}"
+  changed_when: true
+
+- name: Remove the stage-0 pointer envelope
+  ansible.builtin.file:
+    path: "{{ tap_stage0_secrets_dir }}"
+    state: absent
+
+- name: Verify the fetched record's canonical digest and scan it, inside the app image
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network=none
+      - -v
+      - "{{ tap_data_mount }}/staging/boot:/r:ro"
+      - -v
+      - "{{ tap_deploy_src }}/tools:/t:ro"
+      - --entrypoint
+      - python
+      - "{{ decl.release.images.web }}"
+      - /t/record_check.py
+      - "/r/{{ tap_record_id }}.boot.json"
+      - "{{ decl.boot_record.sha256 }}"
+  changed_when: false
+
+- name: Keep the verified copy (bind-mounted read-only into the app containers)
+  ansible.builtin.copy:
+    src: "{{ tap_data_mount }}/staging/boot/{{ tap_record_id }}.boot.json"
+    dest: "{{ tap_data_mount }}/box/boot/{{ tap_record_id }}.boot.json"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+
+# Pointer envelopes are written by the stack's systemd unit at every start with
+# `python -m tap.secret_pointers --record <record> --prefix <prefix>` (tap#1498; gated by
+# tap_secret_pointers_available).
