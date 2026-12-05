@@ -160,14 +160,15 @@ variable "access" {
     Declared access channels (req-tap-aws-access). The first pass builds ssm only.
     break_glass: the module creates a break-glass role, assumable only by trusted_principal_arns (with
     MFA when require_mfa), which may open a native Session Manager shell on the box. It is the only role
-    the module grants read of the session transcripts (Q68a, 2026-12-03).
+    the module grants read of the session transcripts (Q68a, 2026-12-03). null declares no break-glass
+    role (staging, ruled 2026-12-05): the field is still required, so its absence is never read as "none".
   EOT
   type = object({
     channels = list(string)
     break_glass = object({
       trusted_principal_arns = list(string)
       require_mfa            = bool
-    })
+    }) # nullable: null declares no break-glass role
   })
   validation {
     condition     = length(var.access.channels) >= 1 && alltrue([for c in var.access.channels : contains(["ssm", "ssh", "teleport"], c)])
@@ -178,8 +179,8 @@ variable "access" {
     error_message = "The first pass builds the ssm channel only; ssh and teleport are not yet implemented in this module."
   }
   validation {
-    condition     = length(var.access.break_glass.trusted_principal_arns) >= 1
-    error_message = "access.break_glass.trusted_principal_arns needs at least one principal: break-glass is the recovery path when the IdP is broken."
+    condition     = var.access.break_glass == null ? true : length(var.access.break_glass.trusted_principal_arns) >= 1
+    error_message = "access.break_glass.trusted_principal_arns needs at least one principal (or declare break_glass as null for no break-glass role)."
   }
 }
 

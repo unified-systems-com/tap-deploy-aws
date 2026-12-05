@@ -15,5 +15,14 @@ Collected while building phase 1; not the skill. The skill is written once X1 an
   read them back (resource policy).
 - Break-glass: assume the `break_glass_role_arn` role, then
   `aws ssm start-session --target <instance> --document-name <break_glass_session_document>`.
-  Only that role is granted read of the transcripts (Q68a).
+  Only that role is granted read of the transcripts (Q68a). A staging box may declare `access.break_glass: null`
+  (no break-glass role; the field is still required). Operators then use their own IAM credentials.
+- Reaching the web UI in phase 1: SSM port forwarding, so no VPN, peering or public listener is needed.
+  The internal ALB serves the ACM certificate for the declared hostname; forward a local port to it
+  through the box, and point the hostname at loopback so the certificate and the IdP redirect URI match:
+  `aws ssm start-session --target <instance> --document-name AWS-StartPortForwardingSessionToRemoteHost
+  --parameters host=<alb_dns_name>,portNumber=443,localPortNumber=443`, plus a hosts-file line
+  `127.0.0.1 <hostname>`, then browse `https://<hostname>/`. The forwarded connection reaches the ALB from
+  the box, so `alb_client_cidrs` need only cover the box's subnet. A local port other than 443 works if
+  the IdP redirect URI names that port too.
 - Sizing (instance type, root and data volume) has no defaults; record the sizes chosen and why.

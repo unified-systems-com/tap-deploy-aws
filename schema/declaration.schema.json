@@ -189,25 +189,33 @@
           }
         },
         "break_glass": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "trusted_principal_arns",
-            "require_mfa"
-          ],
-          "properties": {
-            "trusted_principal_arns": {
-              "type": "array",
-              "minItems": 1,
-              "items": {
-                "type": "string",
-                "pattern": "^arn:aws(-us-gov|-cn)?:(iam|sts)::[0-9]{12}:.+$"
-              }
+          "description": "Required. null declares no break-glass role.",
+          "oneOf": [
+            {
+              "type": "null"
             },
-            "require_mfa": {
-              "type": "boolean"
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "trusted_principal_arns",
+                "require_mfa"
+              ],
+              "properties": {
+                "trusted_principal_arns": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^arn:aws(-us-gov|-cn)?:(iam|sts)::[0-9]{12}:.+$"
+                  }
+                },
+                "require_mfa": {
+                  "type": "boolean"
+                }
+              }
             }
-          }
+          ]
         }
       }
     },

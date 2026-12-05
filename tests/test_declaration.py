@@ -93,3 +93,17 @@ def test_core_commit_is_a_required_40_hex_commit(commit):
             d["release"]["core_commit"] = commit
     found = _check(mutate)
     assert any(p.startswith("release") and "core_commit" in p for p in found)
+
+
+def test_break_glass_declared_null_is_valid():
+    assert _check(lambda d: d["access"].__setitem__("break_glass", None)) == []
+
+
+def test_break_glass_left_out_is_refused_not_read_as_none():
+    found = _check(lambda d: d["access"].pop("break_glass"))
+    assert found and any("break_glass" in p for p in found)
+
+
+def test_break_glass_with_no_principal_is_refused():
+    found = _check(lambda d: d["access"]["break_glass"].__setitem__("trusted_principal_arns", []))
+    assert found

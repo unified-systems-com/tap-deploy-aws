@@ -36,12 +36,7 @@
       "channels": [
         "ssm"
       ],
-      "break_glass": {
-        "trusted_principal_arns": [
-          "arn:aws-us-gov:iam::000000000000:role/example-break-glass"
-        ],
-        "require_mfa": false
-      }
+      "break_glass": null
     },
     "hostname": "x1.tap-ami.git-serious.com",
     "tls": {

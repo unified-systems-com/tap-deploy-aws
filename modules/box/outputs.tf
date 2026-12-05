@@ -41,7 +41,7 @@ output "secret_arns" {
 
 output "break_glass_role_arn" {
   description = "The break-glass role (Q68a: the only role the module grants transcript read)."
-  value       = aws_iam_role.break_glass.arn
+  value       = one(aws_iam_role.break_glass[*].arn) # null when break_glass is declared null
 }
 
 output "break_glass_session_document" {

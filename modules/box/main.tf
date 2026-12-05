@@ -18,6 +18,9 @@ data "aws_ssm_parameter" "ami" {
 }
 
 locals {
+  # Declared null = no break-glass role (variables.tf access.break_glass).
+  break_glass = var.access.break_glass != null
+
   partition = data.aws_partition.current.partition
   account   = data.aws_caller_identity.current.account_id
   region    = data.aws_region.current.region

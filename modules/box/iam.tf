@@ -125,7 +125,9 @@ resource "aws_iam_role_policy" "app_secrets" {
 # break-glass role. It grants a native Session Manager shell on this box,
 # through this module's session document only, and read of the transcripts. Q68a (2026-12-03): only
 # principals that could start a break-glass session may read those transcripts.
+# break_glass = null (declared, never inferred) builds none of the four below.
 data "aws_iam_policy_document" "break_glass" {
+  count = local.break_glass ? 1 : 0
   statement {
     sid     = "StartBreakGlassShell"
     actions = ["ssm:StartSession"]
@@ -152,13 +154,15 @@ data "aws_iam_policy_document" "break_glass" {
 }
 
 resource "aws_iam_policy" "break_glass" {
+  count       = local.break_glass ? 1 : 0
   name        = "${var.name_prefix}-break-glass"
   description = "TAP ${var.name_prefix}: break-glass shell on the box and read of its session transcripts"
-  policy      = data.aws_iam_policy_document.break_glass.json
+  policy      = data.aws_iam_policy_document.break_glass[0].json
   tags        = local.tags
 }
 
 data "aws_iam_policy_document" "break_glass_assume" {
+  count = local.break_glass ? 1 : 0
   statement {
     actions = ["sts:AssumeRole"]
     principals {
@@ -177,13 +181,15 @@ data "aws_iam_policy_document" "break_glass_assume" {
 }
 
 resource "aws_iam_role" "break_glass" {
+  count              = local.break_glass ? 1 : 0
   name               = "${var.name_prefix}-break-glass"
   description        = "TAP ${var.name_prefix}: break-glass shell; not for routine operation"
-  assume_role_policy = data.aws_iam_policy_document.break_glass_assume.json
+  assume_role_policy = data.aws_iam_policy_document.break_glass_assume[0].json
   tags               = local.tags
 }
 
 resource "aws_iam_role_policy_attachment" "break_glass" {
-  role       = aws_iam_role.break_glass.name
-  policy_arn = aws_iam_policy.break_glass.arn
+  count      = local.break_glass ? 1 : 0
+  role       = aws_iam_role.break_glass[0].name
+  policy_arn = aws_iam_policy.break_glass[0].arn
 }
