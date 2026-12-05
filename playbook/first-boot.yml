@@ -17,12 +17,13 @@
       vars:
         tap_declaration_source: "{{ tap_incoming_declaration }}"
     - role: data_volume          # 2. format only when blank; refuse a foreign filesystem
+    - role: checkout             # 2. phase 1 staging: tap at the declared core tag, on the data volume
     - role: os                   # 3. engine, agents, packages (the one OS-specific role)
     - role: compose              # 3. pinned Compose plugin
-    - role: secrets_source       # 3. aws-secrets-source, pinned and hash-locked (PENDING tap#1499)
+    - role: secrets_source       # 3. aws-secrets-source, pinned and hash-locked (started by the entrypoint hook; checked here)
     - role: sshd_local           # 3. localhost-only sshd for the ssm channel
     - role: creds_endpoint       # 4. scoped container credentials before the fetch (tap#1499)
-    - role: boot_record          # 5. fetch, verify, keep; pointer envelopes (PENDING tap#1512, tap#1498)
+    - role: boot_record          # 5. fetch, verify, keep; pointer envelopes (tap#1512, tap#1498)
     - role: stack                # 6-9. bootstrap password, compose, systemd, start, gate
       vars:
         tap_first_boot: true

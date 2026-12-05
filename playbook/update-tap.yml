@@ -34,6 +34,7 @@
       vars:
         tap_declaration_source: "{{ tap_pushed_declaration }}"
     - role: data_volume
+    - role: checkout             # stops before any state changes if the checkout holds local work
     - role: compose
     - role: creds_endpoint       # before the fetch, as at first boot (req-tap-aws-first-boot-6)
     - role: boot_record

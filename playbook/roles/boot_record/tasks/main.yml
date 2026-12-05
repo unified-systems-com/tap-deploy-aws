@@ -6,16 +6,28 @@
 # manifest needed. A private record's token is named by a pointer envelope (data empty) in a host
 # tmpfs mounted as TAP_SECRETS_ROOT; stage-0 resolves the value in memory through aws-secrets-source
 # under the app secrets role, so nothing holding the token is written anywhere.
-# PENDING tap#1512 (gated by tap_stage0_standalone_available). The fetch runs on the app network with
+# tap#1512 (merged; gated by tap_stage0_standalone_available). The fetch runs on the app network with
 # the container-credentials service's URI and token (tap#1499), started before it (first boot step 4).
 - name: Name the record
   ansible.builtin.set_fact:
     tap_record_id: "{{ decl.boot_record.path | basename | regex_replace('\\.boot\\.json$', '') }}"
 
-- name: Refuse while stage-0's standalone mode is pending (PENDING tap#1512)
+- name: Refuse while stage-0's standalone mode is switched off
   ansible.builtin.fail:
-    msg: "Stage-0's standalone fetch (--repo --path --commit --sha256) is not merged yet (PENDING tap#1512)."
+    msg: "Stage-0's standalone fetch (--repo --path --commit --sha256, tap#1512) is switched off in this release."
   when: not tap_stage0_standalone_available
+
+# The ordering gap the spec flags (req-tap-aws-secrets, "A container that runs stage-0's fetch before the
+# stack's first start needs the same install first"): the secret source installs in web's entrypoint
+# (TAP_SECRET_SOURCE_DISTS), which runs only once the stack starts, after this fetch. A private record's
+# token cannot resolve until that is settled in the build, so a private record is refused here.
+- name: Refuse a private record until the fetch container gets the secret source (spec-flagged gap)
+  ansible.builtin.fail:
+    msg: >-
+      boot_record.credential is set ({{ decl.boot_record.credential }}): a private record needs aws-secrets-source in the
+      container that runs stage-0's fetch, before the stack's first start, and this release does not install it there
+      yet (req-tap-aws-secrets; the spec leaves how to the build). Nothing was fetched.
+  when: decl.boot_record.credential is not none
 
 - name: Prepare the stage-0 secrets root (host tmpfs; pointer envelopes only)
   ansible.builtin.file:
@@ -118,5 +130,5 @@
     mode: "0644"
 
 # Pointer envelopes are written by the stack's systemd unit at every start with
-# `python -m tap.secret_pointers --record <record> --prefix <prefix>` (PENDING tap#1498; gated by
+# `python -m tap.secret_pointers --record <record> --prefix <prefix>` (tap#1498; gated by
 # tap_secret_pointers_available).

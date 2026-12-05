@@ -20,6 +20,17 @@ that has not merged yet and refuse to run rather than skip silently.
 | `bootstrap/requirements.txt` | `ansible-core` and `jsonschema`, hash-locked, installed by user-data. |
 | `examples/` | An example environment root and declaration. |
 
+## Phase 1 is a staging box (aws-box Q96, 2026-12-04)
+
+The box is a production server that can still be changed. Production-grade and unchanged: the
+`tap-nginx` edge and its hardening, the pinned container addresses, the container-credentials service
+with IMDS denied, SSM-only access, the internal ALB, Okta sign-in, durable Postgres, gunicorn with
+`DEBUG` off. Changeable: TAP runs from a git checkout of public tap at `src/tap/` on the data volume
+(cloned at the declared release's core tag), with the development stack's writable venv and uv cache
+volumes, so people on the box can edit, restart, update packages, commit and push. GitHub credentials
+and how local work is reconciled are the operator's. An update never discards local work: it stops,
+names what it found, and changes nothing (`playbook/roles/checkout`).
+
 ## Rules this repository keeps
 
 - **No secret value** in Terraform state, user-data, this repository or CI logs. Secrets Manager entries

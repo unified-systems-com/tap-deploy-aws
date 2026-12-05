@@ -69,7 +69,7 @@
   ansible.builtin.set_fact:
     tap_gate_deadline: "{{ (lookup('ansible.builtin.pipe', 'date +%s') | int) + (tap_health_gate_seconds | int) }}"
 
-# Staged start, in order (Q76, PENDING tap#1488): 1. the container is at stage 2 (preflight worker
+# Staged start, in order (Q76; tap#1488): 1. the container is at stage 2 (preflight worker
 # only); 2. boot with collections deferred; 3. health gate; 4. fire stage 3; 5. confirm it within the
 # gate budget; 6. fire the deferred collections; 7. only then record the release as running.
 - name: Boot the record with its collections deferred (stage 2 only; self-test preflight runs)
@@ -121,7 +121,9 @@
 - name: Record the release as running (only after the gate, stage 3 and the collections)
   ansible.builtin.copy:
     dest: "{{ tap_data_mount }}/box/running-release.json"
-    content: "{{ {'images': decl.release.images, 'record': decl.boot_record, 'deploy_commit': tap_deploy_commit} | to_nice_json }}"
+    content: >-
+      {{ {'core_tag': decl.release.core_tag, 'core_commit': tap_running_core_commit, 'images': decl.release.images,
+          'record': decl.boot_record, 'deploy_commit': tap_deploy_commit} | to_nice_json }}
     owner: root
     group: root
     mode: "0600"

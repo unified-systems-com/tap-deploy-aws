@@ -1,5 +1,6 @@
 {
   "release": {
+    "core_tag": "v0.6.4",
     "images": {
       "web": "ghcr.io/unified-systems-com/tap-web@sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "db": "ghcr.io/unified-systems-com/tap-db@sha256:0000000000000000000000000000000000000000000000000000000000000000",

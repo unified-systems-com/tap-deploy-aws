@@ -23,10 +23,11 @@
   ],
   "properties": {
     "release": {
-      "description": "What the box runs. PENDING req-tap-aws-release (one release manifest digest): until release manifests ship, the image digests are named here directly.",
+      "description": "What the box runs: the core release tag its checkout follows and the image digests that supply the runtime. PENDING req-tap-aws-release (one release manifest digest).",
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "core_tag",
         "images"
       ],
       "properties": {
@@ -49,6 +50,11 @@
               "$ref": "#/$defs/image_ref"
             }
           }
+        },
+        "core_tag": {
+          "description": "The core tap release tag the box runs (phase 1 staging, aws-box Q96d): first boot clones tap at this tag into src/tap/ on the data volume, and an update moves the checkout to it. A release tag, never a branch.",
+          "type": "string",
+          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
         }
       }
     },

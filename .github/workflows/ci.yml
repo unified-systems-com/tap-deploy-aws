@@ -37,4 +37,4 @@ jobs:
       - name: CLI and tools compile
         run: python3 -m py_compile cli/deploy tools/*.py
       - name: Declaration validator cases
-        run: uv run --no-project --with jsonschema==4.25.1 --with pytest==8.4.2 --with jinja2==3.1.6 --with pyyaml==6.0.4 pytest -q tests
+        run: uv run --no-project --with jsonschema==4.25.1 --with pytest==8.4.2 --with jinja2==3.1.6 --with pyyaml==6.0.4 --with ansible-core==2.21.6 pytest -q tests

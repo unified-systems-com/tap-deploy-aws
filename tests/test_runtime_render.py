@@ -28,6 +28,7 @@ def _render(**over):
         tap_app_plan=plan(DECL["app_network"]["subnet"]),
         tap_alb_subnet_cidrs=["10.0.0.0/21", "10.0.8.0/21"],
         tap_record_id="x1",
+        tap_deploy_src="/opt/tap-deploy/src",
     )
     ctx.update(over)
     src = (ROOT / "playbook/roles/stack/templates/compose.yml.j2").read_text()
@@ -73,3 +74,26 @@ def test_the_edge_tmpfs_and_logs_are_deliberately_unbounded():
     src = (ROOT / "playbook/roles/stack/templates/compose.yml.j2").read_text()
     assert "Deliberately unbounded per aws-box Q90" in src and "tap#1648" in src
     assert not any(k.startswith("tap_nginx_log_") or k == "tap_nginx_run_tmpfs_size" for k in GROUP_VARS)
+
+
+def test_web_is_the_staging_shape():
+    c = _render()
+    web = c["services"]["web"]
+    assert "read_only" not in web
+    assert web["entrypoint"] == ["/app/docker/entrypoint.sh"]
+    vols = web["volumes"]
+    assert vols[0] == "/var/lib/tap/src/tap:/app"
+    assert "venv:/app/.venv" in vols and "uv_cache:/home/nonroot/.cache/uv" in vols
+    assert set(c["volumes"]) == {"venv", "uv_cache"}
+    assert web["tmpfs"] == ["/run/tap-gunicorn:size=4m,mode=1777", "/run/tap-queue:size=64k,mode=1777"]
+    env = web["environment"]
+    assert env["TAP_SECRET_SOURCE_DISTS"] == "--require-hashes -r /run/tap-secret-source/requirements.txt"
+    assert "/opt/tap-deploy/src/release/secret-source:/run/tap-secret-source:ro" in vols
+    assert env["DEBUG"] == "false" and env["TAP_SERVE_PROFILE"] == "production"
+
+
+def test_postgres_stays_durable():
+    db = _render()["services"]["db"]
+    text = json.dumps(db)
+    for flag in ("fsync", "synchronous_commit", "full_page_writes"):
+        assert flag not in text

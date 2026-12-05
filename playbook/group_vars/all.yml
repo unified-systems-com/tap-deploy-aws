@@ -25,9 +25,8 @@ compose_sha256:
 # urllib3/python-dateutil/six pins equal core's uv.lock), the same set on amd64 and arm64.
 aws_secrets_source_version: 0.2.1
 aws_secrets_source_requirements: release/secret-source/requirements.txt
-# The install itself is blocked on a core change (see roles/secrets_source): core has no hash-checked
-# install path for a bootstrap secret source and no writable package path beside a read-only /app/.venv.
-aws_secrets_source_install_available: false
+# Installed at every start by web's entrypoint hook (TAP_SECRET_SOURCE_DISTS, --require-hashes) into
+# the venv volume (phase 1 staging, aws-box Q96d); see roles/secrets_source.
 
 # The ALB health path tap-nginx answers itself (req-tap-aws-tls-9; tap PR 1637, location = /.tap-nginx/alive).
 tap_nginx_health_path: /.tap-nginx/alive
@@ -39,21 +38,19 @@ tap_health_gate_seconds: 600
 # Pointer envelopes from the record's secrets section (req-tap-aws-secrets): written at every start by
 # `python -m tap.secret_pointers --record <record> --prefix <prefix>` inside the app image, into
 # $TAP_SECRETS_ROOT, here a host tmpfs directory (/run is a tmpfs) bind-mounted into web. Envelopes
-# hold pointers only (data empty). PENDING tap#1498: false until that module merges.
-tap_secret_pointers_available: false
+# hold pointers only (data empty). tap#1498 (merged).
+tap_secret_pointers_available: true    # tap#1498 merged
 tap_secret_pointers_dir: /run/tap-box/secrets
 
 # Stage-0's standalone mode (python -m tap.boot_pointer --repo --path --commit --sha256) and its
-# in-memory credential through a pointer envelope. PENDING tap#1512: false until that merges; the
-# boot_record role refuses while it is false.
-tap_stage0_standalone_available: false
+# in-memory credential through a pointer envelope. tap#1512 (merged).
+tap_stage0_standalone_available: true    # tap#1512 merged
 tap_stage0_secrets_dir: /run/tap-box/stage0-secrets
 
 # Staged queue start on the box (req-tap-aws-runtime-8, Q76 2026-12-03): the container runs stage 2
 # by itself; the play runs boot with collections deferred, gates, fires and confirms stage 3, then
-# fires the deferred collections. PENDING tap#1488: false until it merges; until then the entrypoint
-# starts the whole queue supervisor and runs boot itself, as built.
-tap_staged_queue_available: false
+# fires the deferred collections. tap#1488 (merged).
+tap_staged_queue_available: true    # tap#1488 merged
 
 # The scoped container-credentials service (tap#1499, Q81a/Q82a 2026-12-04). The app containers'
 # bridge network is pre-created from the declared app_network.subnet with a fixed interface name, so
@@ -98,3 +95,17 @@ tap_nginx_settings:
 # tap-nginx runs as uid 101; the host tls/ directory is its, 0700 (the image refuses one it cannot write).
 tap_nginx_uid: 101
 tap_nginx_gid: 101
+
+# Phase 1 staging (aws-box Q96d): TAP's code is a git checkout of public tap on the data volume,
+# cloned with no credential at the declared release's core tag and bind-mounted read-write at /app.
+# Only an update moves it, and never over local work (req-tap-aws-app-update-15).
+tap_core_repo_url: https://github.com/unified-systems-com/tap
+tap_src_dir: /var/lib/tap/src/tap
+# Paths the box itself mounts inside the checkout. They are listed in the checkout's own
+# .git/info/exclude (a local exclude, never a commit) so the mount points Docker creates are not
+# mistaken for an operator's untracked work.
+tap_checkout_box_paths:
+  - /boot/*.boot.json
+  - /logs/
+# The hash-locked secret-source requirements, mounted read-only into web for TAP_SECRET_SOURCE_DISTS.
+tap_secret_source_mount: /run/tap-secret-source

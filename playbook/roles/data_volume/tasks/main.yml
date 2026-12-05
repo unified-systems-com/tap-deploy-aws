@@ -63,6 +63,7 @@
     - { path: logs, owner: "{{ tap_web_uid }}", group: "{{ tap_web_gid }}", mode: "0770" }
     - { path: tls, owner: "{{ tap_nginx_uid }}", group: "{{ tap_nginx_gid }}", mode: "0700" }   # tap-nginx's own
     - { path: staging, owner: root, group: root, mode: "0700" }
+    - { path: src, owner: root, group: root, mode: "0755" }   # the tap checkout (phase 1 staging)
     - { path: box, owner: root, group: root, mode: "0700" }
     - { path: box/boot, owner: root, group: root, mode: "0755" }
     - { path: box/backups, owner: root, group: root, mode: "0700" }
