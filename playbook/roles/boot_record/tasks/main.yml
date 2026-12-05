@@ -17,18 +17,6 @@
     msg: "Stage-0's standalone fetch (--repo --path --commit --sha256, tap#1512) is switched off in this release."
   when: not tap_stage0_standalone_available
 
-# The ordering gap the spec flags (req-tap-aws-secrets, "A container that runs stage-0's fetch before the
-# stack's first start needs the same install first"): the secret source installs in web's entrypoint
-# (TAP_SECRET_SOURCE_DISTS), which runs only once the stack starts, after this fetch. A private record's
-# token cannot resolve until that is settled in the build, so a private record is refused here.
-- name: Refuse a private record until the fetch container gets the secret source (spec-flagged gap)
-  ansible.builtin.fail:
-    msg: >-
-      boot_record.credential is set ({{ decl.boot_record.credential }}): a private record needs aws-secrets-source in the
-      container that runs stage-0's fetch, before the stack's first start, and this release does not install it there
-      yet (req-tap-aws-secrets; the spec leaves how to the build). Nothing was fetched.
-  when: decl.boot_record.credential is not none
-
 - name: Prepare the stage-0 secrets root (host tmpfs; pointer envelopes only)
   ansible.builtin.file:
     path: "{{ tap_stage0_secrets_dir }}"
@@ -56,9 +44,22 @@
           secret_id: "{{ decl.boot_record.credential }}"
   when: decl.boot_record.credential is not none
 
+- name: Prepare the directory the fetch writes the record into (the only thing it writes)
+  ansible.builtin.file:
+    path: "{{ tap_data_mount }}/staging/boot"
+    state: directory
+    owner: "{{ tap_web_uid }}"
+    group: "{{ tap_web_gid }}"
+    mode: "0770"
+
+# The fetch runs as a one-off container of the app image (aws-box Q97a): on the app network, with the
+# container-credentials service's URI and token exactly as web has them (the creds endpoint is already
+# running: first boot step 4), so the instance role never reaches it. For a private record,
+# tools/stage0_fetch.sh first installs the pinned secret source hash-checked into a throwaway tmpfs
+# target and puts it on the import path; nothing but the fetched record reaches the data volume.
 - name: Fetch the record with stage-0 inside the app image
   ansible.builtin.command:
-    argv: "{{ tap_stage0_argv + (['--credential', 'boot_record'] if decl.boot_record.credential is not none else []) }}"
+    argv: "{{ tap_stage0_argv + (['boot_record'] if decl.boot_record.credential is not none else []) }}"
   vars:
     tap_stage0_argv:
       - docker
@@ -78,22 +79,23 @@
       - -v
       - "{{ tap_stage0_secrets_dir }}:/run/tap-secrets:ro"
       - -v
-      - "{{ tap_data_mount }}/staging:/stage"
+      - "{{ tap_deploy_src }}/release/secret-source:{{ tap_secret_source_mount }}:ro"
+      - -v
+      - "{{ tap_deploy_src }}/tools/stage0_fetch.sh:/usr/local/bin/tap-stage0-fetch:ro"
+      - --tmpfs
+      - "/tmp:mode=1777"
+      - -e
+      - "TAP_SECRET_SOURCE_REQUIREMENTS={{ tap_secret_source_mount }}/requirements.txt"
+      - -v
+      - "{{ tap_data_mount }}/staging/boot:/stage/boot"
       - --entrypoint
-      - python
+      - /bin/sh
       - "{{ decl.release.images.web }}"
-      - -m
-      - tap.boot_pointer
-      - --repo
+      - /usr/local/bin/tap-stage0-fetch
       - "{{ decl.boot_record.repo_url }}"
-      - --path
       - "{{ decl.boot_record.path }}"
-      - --commit
       - "{{ decl.boot_record.commit }}"
-      - --sha256
       - "{{ decl.boot_record.sha256 }}"
-      - --out
-      - /stage/boot
   changed_when: true
 
 - name: Remove the stage-0 pointer envelope

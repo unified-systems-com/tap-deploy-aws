@@ -36,6 +36,11 @@
       "installed_as": "/usr/local/libexec/tap-box/creds-firewall.sh",
       "run_by": "tap-creds-firewall.service",
       "issue": "tap#1499"
+    },
+    {
+      "path": "tools/stage0_fetch.sh",
+      "run_by": "the boot_record role, inside the app image (one-off container)",
+      "issue": "Q97a"
     }
   ]
 }
