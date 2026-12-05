@@ -56,6 +56,14 @@
     mode: "0644"
   register: tap_unit
 
+- name: Keep the validated declaration as the last applied copy, once the run has passed its checks (req-tap-aws-declaration-6)
+  ansible.builtin.copy:
+    content: "{{ decl | to_nice_json }}"
+    dest: "{{ tap_data_mount }}/box/declaration.json"
+    owner: root
+    group: root
+    mode: "0600"
+
 - name: Start (or restart) the stack through its unit
   ansible.builtin.systemd_service:
     name: tap-stack.service

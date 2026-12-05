@@ -28,9 +28,20 @@
       "additionalProperties": false,
       "required": [
         "core_tag",
+        "core_commit",
         "images"
       ],
       "properties": {
+        "core_tag": {
+          "description": "The core tap release tag the box runs (phase 1 staging, aws-box Q96d): first boot clones tap at this tag into src/tap/ on the data volume, and an update moves the checkout to it. A release tag, never a branch.",
+          "type": "string",
+          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "core_commit": {
+          "description": "The full 40-hex commit the core tag must name (req-tap-aws-runtime-10). First boot and every update check the remote's peeled tag against it before cloning or moving anything, and refuse a tag that names another commit; the checkout's HEAD is this commit.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
         "images": {
           "type": "object",
           "additionalProperties": false,
@@ -50,11 +61,6 @@
               "$ref": "#/$defs/image_ref"
             }
           }
-        },
-        "core_tag": {
-          "description": "The core tap release tag the box runs (phase 1 staging, aws-box Q96d): first boot clones tap at this tag into src/tap/ on the data volume, and an update moves the checkout to it. A release tag, never a branch.",
-          "type": "string",
-          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
         }
       }
     },

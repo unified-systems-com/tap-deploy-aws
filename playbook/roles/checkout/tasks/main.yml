@@ -1,97 +1,16 @@
-# TAP's code on a phase 1 staging box (req-tap-aws-runtime-10, req-tap-aws-app-update-15/-16):
-# a git checkout of public tap at src/tap/ on the data volume. First boot clones it at the declared
-# core tag (no credential). An update moves it to the new tag only on a clean checkout. When the
-# checkout has uncommitted changes, untracked files, or commits not contained in the target release,
-# the play STOPS before any state changes, names what it found, and changes nothing: no reset, stash,
-# clean or forced checkout, ever. What happens next is the operator's decision.
-- name: Is there a checkout already?
-  ansible.builtin.stat:
-    path: "{{ tap_src_dir }}/.git"
-  register: tap_checkout_git
+# TAP's code on a phase 1 staging box (req-tap-aws-runtime-10, req-tap-aws-app-update-15/-16).
+#
+# Two phases. `check` (this file's first include) runs before any state changes: it verifies that the
+# remote's peeled core tag still names the pinned commit (refusing otherwise, naming both), clones on
+# first boot, fetches, and looks for local work. `move` runs at the moment the checkout moves: on an
+# update that is after downtime has begun, and it looks for local work AGAIN; if work appeared since
+# the first check it stops there, brings the stack back on the commit it ran, and reports it.
+#
+# On first boot (tap_checkout_move_now) both run here. An update play runs `check` here and includes
+# `move` itself once the stack is stopped (playbook/update-tap.yml).
+- name: Check the pinned release and look for local work (before any state changes)
+  ansible.builtin.include_tasks: check.yml
 
-- name: Clone tap (public; no credential) without checking anything out yet
-  ansible.builtin.command:
-    argv: [git, clone, --no-checkout, "{{ tap_core_repo_url }}", "{{ tap_src_dir }}"]
-  when: not tap_checkout_git.stat.exists
-  changed_when: true
-
-- name: Fetch the declared release tag
-  ansible.builtin.command:
-    argv: [git, -C, "{{ tap_src_dir }}", fetch, --quiet, origin, "refs/tags/{{ decl.release.core_tag }}:refs/tags/{{ decl.release.core_tag }}"]
-  changed_when: false
-
-- name: Resolve the tag to its commit
-  ansible.builtin.command:
-    argv: [git, -C, "{{ tap_src_dir }}", rev-parse, "refs/tags/{{ decl.release.core_tag }}^{commit}"]
-  register: tap_target_commit
-  changed_when: false
-
-- name: Read the checkout's current commit
-  ansible.builtin.command:
-    argv: [git, -C, "{{ tap_src_dir }}", rev-parse, --verify, --quiet, HEAD]
-  register: tap_current_commit
-  changed_when: false
-  failed_when: false
-
-# A clone made just now (--no-checkout) has a HEAD but no working tree yet: it has no local work and
-# always gets checked out. An existing checkout moves only when it is not already at the target.
-- name: Decide whether the checkout must move
-  ansible.builtin.set_fact:
-    tap_checkout_fresh: "{{ not tap_checkout_git.stat.exists }}"
-    tap_checkout_moves: >-
-      {{ (not tap_checkout_git.stat.exists) or tap_current_commit.rc != 0
-         or (tap_current_commit.stdout | trim) != (tap_target_commit.stdout | trim) }}
-
-- name: Look for local work before moving the checkout (uncommitted or untracked files)
-  ansible.builtin.command:
-    argv: [git, -C, "{{ tap_src_dir }}", status, --porcelain=v1, --untracked-files=all]
-  register: tap_local_status
-  changed_when: false
-  when: tap_checkout_moves and not tap_checkout_fresh
-
-- name: Look for local commits not contained in the target release
-  ansible.builtin.command:
-    argv: [git, -C, "{{ tap_src_dir }}", log, --format=%h %s, "{{ tap_target_commit.stdout | trim }}..HEAD"]
-  register: tap_local_commits
-  changed_when: false
-  when: tap_checkout_moves and not tap_checkout_fresh
-
-- name: Stop before changing anything when the checkout holds local work (req-tap-aws-app-update-15)
-  ansible.builtin.fail:
-    msg: |-
-      The checkout at {{ tap_src_dir }} holds local work, so it was NOT moved to {{ decl.release.core_tag }} and nothing
-      else was changed. Commit, push, move or drop it yourself, then run the update again.
-      Uncommitted or untracked:
-      {{ (tap_local_status.stdout_lines | default([])) | join('\n') or '(none)' }}
-      Commits not contained in {{ decl.release.core_tag }}:
-      {{ (tap_local_commits.stdout_lines | default([])) | join('\n') or '(none)' }}
-  when: >-
-    tap_checkout_moves and not tap_checkout_fresh and
-    ((tap_local_status.stdout | default('') | trim) != '' or (tap_local_commits.stdout | default('') | trim) != '')
-
-- name: Keep the box's own mount points out of the checkout's status (local exclude, not a commit)
-  ansible.builtin.lineinfile:
-    path: "{{ tap_src_dir }}/.git/info/exclude"
-    line: "{{ item }}"
-    create: true
-    mode: "0644"
-  loop: "{{ tap_checkout_box_paths }}"
-
-# A plain checkout of a clean tree: git itself refuses if anything would be overwritten.
-- name: Move the checkout to the declared release (clean tree only; never forced)
-  ansible.builtin.command:
-    argv: [git, -C, "{{ tap_src_dir }}", -c, advice.detachedHead=false, checkout, --detach, "{{ tap_target_commit.stdout | trim }}"]
-  when: tap_checkout_moves
-  changed_when: true
-
-# The app containers run as uid 65532 with group 0 (the image's nonroot user); they write to the
-# checkout as group 0. People on the box work in it as root.
-- name: Let the app containers' group write the checkout
-  ansible.builtin.command:
-    argv: [chmod, -R, "g+rwX", "{{ tap_src_dir }}"]
-  when: tap_checkout_moves
-  changed_when: true
-
-- name: Remember the commit the box runs
-  ansible.builtin.set_fact:
-    tap_running_core_commit: "{{ tap_target_commit.stdout | trim }}"
+- name: Move the checkout now (first boot, when nothing is running yet)
+  ansible.builtin.include_tasks: move.yml
+  when: tap_checkout_move_now | default(false) | bool

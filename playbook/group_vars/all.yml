@@ -109,3 +109,8 @@ tap_checkout_box_paths:
   - /logs/
 # The hash-locked secret-source requirements, mounted read-only into web for TAP_SECRET_SOURCE_DISTS.
 tap_secret_source_mount: /run/tap-secret-source
+
+# How a play stops and starts the stack (the unit is the only way it starts). Variables so the
+# checkout role's "work appeared during downtime" path can be exercised without systemd.
+tap_stack_stop_argv: [systemctl, stop, tap-stack.service]
+tap_stack_start_argv: [systemctl, start, tap-stack.service]

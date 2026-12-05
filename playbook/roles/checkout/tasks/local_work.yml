@@ -1,0 +1,21 @@
+# Uncommitted or untracked files, and commits not contained in the pinned release.
+- name: Look for uncommitted or untracked files
+  ansible.builtin.command:
+    argv: [git, -C, "{{ tap_src_dir }}", status, --porcelain=v1, --untracked-files=all]
+  register: tap_local_status
+  changed_when: false
+
+- name: Look for local commits not contained in the pinned release
+  ansible.builtin.command:
+    argv: [git, -C, "{{ tap_src_dir }}", log, --format=%h %s, "{{ decl.release.core_commit }}..HEAD"]
+  register: tap_local_commits
+  changed_when: false
+
+- name: Summarise local work
+  ansible.builtin.set_fact:
+    tap_local_work_found: "{{ (tap_local_status.stdout | trim) != '' or (tap_local_commits.stdout | trim) != '' }}"
+    tap_local_work_report: |-
+      Uncommitted or untracked:
+      {{ tap_local_status.stdout_lines | join('\n') or '(none)' }}
+      Commits not contained in {{ decl.release.core_tag }} ({{ decl.release.core_commit }}):
+      {{ tap_local_commits.stdout_lines | join('\n') or '(none)' }}

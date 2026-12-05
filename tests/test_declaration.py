@@ -82,3 +82,14 @@ def test_app_network_subnet_is_a_private_ipv4_cidr(subnet):
 def test_a_subnet_too_small_for_the_address_plan_names_the_shortfall():
     found = _check(lambda d: d["app_network"].__setitem__("subnet", "172.30.255.0/29"))
     assert any(p.startswith("app_network/subnet") and "8 short" in p for p in found)
+
+
+@pytest.mark.parametrize("commit", [None, "v0.6.4", "85577c0", "Z" * 40])
+def test_core_commit_is_a_required_40_hex_commit(commit):
+    def mutate(d):
+        if commit is None:
+            d["release"].pop("core_commit")
+        else:
+            d["release"]["core_commit"] = commit
+    found = _check(mutate)
+    assert any(p.startswith("release") and "core_commit" in p for p in found)
