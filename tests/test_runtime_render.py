@@ -147,3 +147,11 @@ def test_the_pointer_directory_is_emptied_in_place_never_removed():
     assert "rm -rf {{ tap_secret_pointers_dir }}" not in unit
     assert "find {{ tap_secret_pointers_dir }} -mindepth 1 -delete" in unit
 
+
+def test_the_readiness_probe_host_is_allowed():
+    """The health probe requests http://127.0.0.1:8000; Django must accept that Host (x1, 2026-12-06)."""
+    web = _render()["services"]["web"]
+    hosts = web["environment"]["ALLOWED_HOSTS"].split(",")
+    assert "127.0.0.1" in hosts and hosts[0] != "127.0.0.1"
+    assert not any(":" in p for p in web.get("ports", [])), "gunicorn's port must stay unpublished"
+

@@ -71,7 +71,12 @@ services:
       TAP_BASE_URL: https://{{ decl.hostname }}
       TAP_PASSKEY_ORIGIN: https://{{ decl.hostname }}
       CSRF_TRUSTED_ORIGINS: https://{{ decl.hostname }}
-      ALLOWED_HOSTS: {{ decl.hostname }}
+      # 127.0.0.1 is the health probe's own request (TAP_HEALTH_SELF_URL defaults to http://127.0.0.1:8000):
+      # without it Django answered the readiness probe with 400 and web never turned healthy (x1,
+      # 2026-12-06). Nothing outside the container can send that Host: gunicorn's port is not
+      # published, and tap-nginx's catch-all server closes any connection whose Host is not the hostname
+      # (checked on x1: 127.0.0.1, localhost and a foreign name all got 444).
+      ALLOWED_HOSTS: {{ decl.hostname }},127.0.0.1
       TAP_SECRETS_ROOT: /run/tap-secrets
       TAP_FILES_ROOT: /var/lib/tap/files
       TAP_PLUGIN_DATA_ROOT: /var/lib/tap/plugin-data
