@@ -14,7 +14,7 @@ RemainAfterExit=yes
 ExecStartPre=/usr/bin/findmnt --mountpoint {{ tap_data_mount }}
 ExecStartPre=/usr/bin/findmnt --mountpoint {{ tap_data_mount }}/plugin-data
 ExecStartPre={{ tap_ansible_venv }}/bin/python {{ tap_deploy_src }}/tools/validate_declaration.py {{ tap_deploy_src }}/schema/declaration.schema.json {{ tap_data_mount }}/box/declaration.json
-ExecStartPre=/usr/bin/docker run --rm --network=none -v {{ tap_data_mount }}/box/boot:/r:ro -v {{ tap_container_share }}/tools:/t:ro --entrypoint python {{ decl.release.images.web }} /t/record_check.py /r/{{ tap_record_id }}.boot.json {{ decl.boot_record.sha256 }}
+ExecStartPre=/usr/bin/docker run --rm --network=none -e PYTHONPATH=/app -v {{ tap_data_mount }}/box/boot:/r:ro -v {{ tap_container_share }}/tools:/t:ro --entrypoint python {{ decl.release.images.web }} /t/record_check.py /r/{{ tap_record_id }}.boot.json {{ decl.boot_record.sha256 }}
 {% if tap_secret_pointers_available %}
 # Regenerate the pointer envelopes at every start; never kept on the data volume (req-tap-aws-secrets).
 ExecStartPre=/usr/bin/rm -rf {{ tap_secret_pointers_dir }}

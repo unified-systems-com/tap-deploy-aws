@@ -122,3 +122,15 @@ def test_the_fetch_tmpfs_allows_the_askpass_helper_to_run():
     tmpfs = [argv[i + 1] for i, a in enumerate(argv) if a == "--tmpfs"]
     assert tmpfs and all("exec" in t.split(":", 1)[1].split(",") for t in tmpfs if t.startswith("/tmp:")), tmpfs
 
+
+def test_the_record_check_can_import_tap():
+    """record_check.py imports tap.boot_records from the image's /app (x1, 2026-12-06: No module named 'tap')."""
+    yaml = pytest.importorskip("yaml")
+    tasks = yaml.safe_load((ROOT / "playbook/roles/boot_record/tasks/main.yml").read_text())
+    task = next(t for t in tasks if t["name"].startswith("Verify the fetched record's canonical digest"))
+    argv = task["ansible.builtin.command"]["argv"]
+    assert "PYTHONPATH=/app" in argv
+    unit = (ROOT / "playbook/roles/stack/templates/tap-stack.service.j2").read_text()
+    check = next(line for line in unit.splitlines() if "record_check.py" in line)
+    assert "-e PYTHONPATH=/app" in check
+

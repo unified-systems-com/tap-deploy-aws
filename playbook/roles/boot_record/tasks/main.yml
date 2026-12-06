@@ -114,6 +114,8 @@
       - run
       - --rm
       - --network=none
+      - -e
+      - PYTHONPATH=/app   # tap.boot_records lives in the image's /app; a script's own dir is all Python adds
       - -v
       - "{{ tap_data_mount }}/staging/boot:/r:ro"
       - -v
