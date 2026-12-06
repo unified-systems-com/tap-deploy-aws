@@ -2,12 +2,12 @@
   "region": "us-gov-west-1",
   "declaration": {
     "release": {
-      "core_tag": "v0.6.7",
-      "core_commit": "1d1d2b91b22182759335ad84d07c82f15e10a748",
+      "core_tag": "v0.6.9",
+      "core_commit": "cc76d46d22c293db2522ed776f83d10015619c0c",
       "images": {
-        "web": "ghcr.io/unified-systems-com/tap-web@sha256:cb258679e292f09d22145024e610d02a6eabc213545bf517c8dfa25a210a7e97",
-        "db": "ghcr.io/unified-systems-com/tap-db@sha256:ec2a4ec509854c1f6b6e95ce5e76c574cdcf4e8133d707501a77cd1aefd38caf",
-        "nginx": "ghcr.io/unified-systems-com/tap-nginx@sha256:6d7cde2d839e1d530e9b9755896e893e3667a640d94bbe4cbb1056e21f677b13"
+        "web": "ghcr.io/unified-systems-com/tap-web@sha256:ef28bd304feedcf06e653c329e0b0d2542fd60f7fd995dc125e2d9a6d897e469",
+        "db": "ghcr.io/unified-systems-com/tap-db@sha256:2660e9ce7e67f9b41f92077e0acd19d903ec7ef8ca5d07eecf829089be5f5ea1",
+        "nginx": "ghcr.io/unified-systems-com/tap-nginx@sha256:269ea75278521f5c674c5c57f05c0f22e55b19f0e6d71ebf40dad9975a58b4b7"
       }
     },
     "os": {
