@@ -1,0 +1,4 @@
+ansible-core==2.22.1
+jsonschema==4.25.1
+# The container-credentials service (tools/creds_endpoint.py, tap#1499).
+botocore==1.44.8

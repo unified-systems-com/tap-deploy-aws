@@ -27,12 +27,15 @@ esac
 # git and a Python inside ansible-core's supported range: new enough for its controller floor, and
 # not newer than it supports. Which package carries that Python differs by release, so each supported
 # release names its own and anything else is refused; the OS role owns every later OS-specific step.
-# AL2027's system python3 is 3.15, which the pinned ansible-core 2.21 cannot start on (it patches
-# dataclasses._is_type, gone in 3.15): the x1 first boot failed there on 2026-12-06.
+# Each release also names its own hash-pinned lock. AL2027 runs its system python3 (3.15) with
+# ansible-core 2.22, which supports 3.15; 2.21 cannot start there (it patches dataclasses._is_type,
+# gone in 3.15). It must be the system Python, because dnf's libdnf5 bindings exist only for it: a
+# python3.14 venv failed at the first dnf task on 2026-12-06. AL2023 keeps python3.12 and 2.21, since
+# ansible-core 2.22 needs Python 3.13 or newer.
 . /etc/os-release
 case "$VERSION_ID" in
-  2023*) PY_PKG=python3.12; PY=python3.12 ;;
-  2027*) PY_PKG=python3.14; PY=python3.14 ;;
+  2023*) PY_PKG=python3.12; PY=python3.12; REQ=requirements.txt ;;
+  2027*) PY_PKG=python3;    PY=python3;    REQ=requirements-al2027.txt ;;
   *)     echo "[tap-bootstrap] refusing: Amazon Linux $VERSION_ID has no declared bootstrap Python"; exit 1 ;;
 esac
 dnf -y install git "$PY_PKG" >/dev/null
@@ -51,7 +54,7 @@ git -C "$SRC" checkout -q --detach FETCH_HEAD
 [ "$(git -C "$SRC" rev-parse HEAD)" = "$DEPLOY_COMMIT" ] || { echo "[tap-bootstrap] refusing: fetched HEAD is not the pinned commit"; exit 1; }
 
 "$PY" -m venv "$VENV"
-"$VENV/bin/pip" install -q --require-hashes --no-deps -r "$SRC/bootstrap/requirements.txt"
+"$VENV/bin/pip" install -q --require-hashes --no-deps -r "$SRC/bootstrap/$REQ"
 
 # The first-boot play takes the host execution lock before its first task (req-tap-aws-host-config-4).
 cd "$SRC/playbook"
