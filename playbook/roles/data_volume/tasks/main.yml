@@ -26,6 +26,24 @@
   changed_when: false
   failed_when: tap_findmnt.rc != 0 or tap_findmnt.stdout | trim == ''
 
+# Postgres's directory is created once and never re-owned: tap-db's entrypoint chowns PGDATA to the
+# postgres user at its first start, and resetting it to root 0700 on a later run (an update runs this role
+# with the database up) cut a running Postgres off from its own files (x1, 2026-12-06: "could not open
+# file global/pg_filenode.map").
+- name: Look for Postgres's directory
+  ansible.builtin.stat:
+    path: "{{ tap_data_mount }}/postgres"
+  register: tap_pgdata
+
+- name: Create Postgres's directory on a new volume only
+  ansible.builtin.file:
+    path: "{{ tap_data_mount }}/postgres"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: not tap_pgdata.stat.exists
+
 - name: Lay out the data volume (req-tap-aws-data-volume-2)
   ansible.builtin.file:
     path: "{{ tap_data_mount }}/{{ item.path }}"
@@ -34,7 +52,6 @@
     group: "{{ item.group }}"
     mode: "{{ item.mode }}"
   loop:
-    - { path: postgres, owner: root, group: root, mode: "0700" }          # tap-db's entrypoint chowns PGDATA
     - { path: installation, owner: "{{ tap_web_uid }}", group: "{{ tap_web_gid }}", mode: "0770" }
     - { path: files, owner: "{{ tap_web_uid }}", group: "{{ tap_web_gid }}", mode: "0770" }
     - { path: plugin-data, owner: "{{ tap_web_uid }}", group: "{{ tap_web_gid }}", mode: "0770" }
