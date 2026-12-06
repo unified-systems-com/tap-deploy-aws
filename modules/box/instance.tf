@@ -45,6 +45,15 @@ resource "aws_instance" "box" {
   tags        = merge(local.tags, { Name = var.name_prefix })
   volume_tags = null
 
+  # First boot reads its secrets at launch (the boot-repo token first, then SECRET_KEY and the IdP
+  # client), and the apply that launches the instance is the one that writes them. Launch only after
+  # every value exists, so one unattended apply reaches sign-in with no race and no retry loop.
+  depends_on = [
+    aws_secretsmanager_secret_version.generated,
+    aws_secretsmanager_secret_version.input,
+    aws_secretsmanager_secret_policy.entry,
+  ]
+
   lifecycle {
     # User-data is read once at launch; a later change reaches the host only through a pushed play
     # (req-tap-aws-provision-4). The image is resolved at launch; host updates are in place
