@@ -107,3 +107,10 @@ def test_break_glass_left_out_is_refused_not_read_as_none():
 def test_break_glass_with_no_principal_is_refused():
     found = _check(lambda d: d["access"]["break_glass"].__setitem__("trusted_principal_arns", []))
     assert found
+
+
+@pytest.mark.parametrize("field", ["max_connections", "max_locks_per_transaction"])
+def test_postgres_limits_are_required_with_no_default(field):
+    found = _check(lambda d: d["postgres"].pop(field))
+    assert any("postgres" in p for p in found), found
+    assert _check(lambda d: d.pop("postgres")), "a declaration without postgres must be refused"

@@ -19,7 +19,8 @@
     "imds",
     "fips",
     "updates",
-    "app_network"
+    "app_network",
+    "postgres"
   ],
   "properties": {
     "release": {
@@ -417,6 +418,25 @@
         "subnet": {
           "type": "string",
           "pattern": "^(10|172|192)\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}/(30|2[0-9]|1[6-9])$"
+        }
+      }
+    },
+    "postgres": {
+      "description": "The database's server settings the box starts tap-db with (George, 2026-12-06), both required with no default. max_locks_per_transaction: building the schema for a record's whole plugin set runs in one transaction; Postgres's default of 64 ran out of shared memory on a 15-plugin record. max_connections: at least TAP's production connection budget (tap.serving.connection_budget) plus headroom for import workers and admin sessions.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_connections",
+        "max_locks_per_transaction"
+      ],
+      "properties": {
+        "max_connections": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_locks_per_transaction": {
+          "type": "integer",
+          "minimum": 10
         }
       }
     }

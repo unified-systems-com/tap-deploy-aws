@@ -3,13 +3,24 @@
 # Differs from the reference compose (rampart-20x-playground-tap deploy/compose.yml) only in the ways
 # the spec's table names: random bootstrap password, production profile, state on the data volume,
 # gunicorn behind the edge, Postgres unpublished, restart on failure under one systemd unit,
-# read-only root on the app containers, and the shipped tap-db configuration unchanged.
+# read-only root on the app containers, and the shipped tap-db configuration with only its declared
+# connection and lock limits set.
 name: tap
 services:
   db:
     image: {{ decl.release.images.db }}
     pull_policy: never
     restart: on-failure
+    # The declared server settings (declaration.postgres; George, 2026-12-06), both required with no default.
+    # The schema for a record's whole plugin set is built in one transaction that locks every table, index
+    # and sequence it creates; Postgres's default of 64 locks per transaction ran out of shared memory on
+    # the x1 record's 15 plugins (v0.6.9 test boot). Nothing else in tap-db's shipped configuration changes.
+    command:
+      - postgres
+      - -c
+      - max_connections={{ decl.postgres.max_connections | int }}
+      - -c
+      - max_locks_per_transaction={{ decl.postgres.max_locks_per_transaction | int }}
     env_file: [{{ tap_data_mount }}/box/bootstrap-db.env]
     environment:
       POSTGRES_DB: tap

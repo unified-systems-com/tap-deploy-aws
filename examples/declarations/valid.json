@@ -78,5 +78,9 @@
   },
   "app_network": {
     "subnet": "172.30.255.0/28"
+  },
+  "postgres": {
+    "max_connections": 150,
+    "max_locks_per_transaction": 512
   }
 }

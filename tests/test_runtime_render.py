@@ -97,3 +97,12 @@ def test_postgres_stays_durable():
     text = json.dumps(db)
     for flag in ("fsync", "synchronous_commit", "full_page_writes"):
         assert flag not in text
+
+
+def test_postgres_starts_with_the_declared_limits():
+    """The declared connection and lock limits reach tap-db's command line (George, 2026-12-06)."""
+    decl = json.loads(json.dumps(DECL))
+    decl["postgres"] = {"max_connections": 123, "max_locks_per_transaction": 777}
+    command = _render(decl=decl)["services"]["db"]["command"]
+    assert command[0] == "postgres"
+    assert "max_connections=123" in command and "max_locks_per_transaction=777" in command
