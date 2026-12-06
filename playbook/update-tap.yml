@@ -13,63 +13,67 @@
       ansible.builtin.include_role:
         name: host_lock
         tasks_from: acquire
-    - name: Hand the host the declaration under review (validated by the declaration role next)
-      ansible.builtin.copy:
-        src: "{{ tap_pushed_declaration_local }}"
-        dest: "{{ tap_pushed_declaration }}"
-        owner: root
-        group: root
-        mode: "0600"
-    # git module cannot fetch a bare commit at depth 1 and detach to it; the CLI pins the commit.
-    - name: Check out the pinned deploy commit on the host  # noqa: command-instead-of-module
-      ansible.builtin.command:
-        cmd: "git -C {{ tap_deploy_src }} fetch -q --depth 1 origin {{ tap_deploy_commit }}"
-      changed_when: false
-    - name: Detach to the pinned commit  # noqa: command-instead-of-module
-      ansible.builtin.command:
-        cmd: "git -C {{ tap_deploy_src }} checkout -q --detach {{ tap_deploy_commit }}"
-      changed_when: false
   tasks:
-    - name: Validate the declaration
-      ansible.builtin.include_role:
-        name: declaration
-      vars:
-        tap_declaration_source: "{{ tap_pushed_declaration }}"
-    - name: Check the data volume
-      ansible.builtin.include_role:
-        name: data_volume
-    - name: Check the pinned core release and look for local work (stops before any state changes)
-      ansible.builtin.include_role:
-        name: checkout
-    - name: Pull the release's images
-      ansible.builtin.include_role:
-        name: compose
-    - name: Run the container-credentials service (before the fetch, req-tap-aws-first-boot-6)
-      ansible.builtin.include_role:
-        name: creds_endpoint
-    - name: Fetch and verify the boot record
-      ansible.builtin.include_role:
-        name: boot_record
-    # Downtime begins here when the checkout moves: the stack stops, then the checkout is checked
-    # again and moved (req-tap-aws-app-update-15/-16).
-    - name: Stop the stack before moving the checkout
-      ansible.builtin.command:
-        argv: "{{ tap_stack_stop_argv }}"
-      changed_when: true
-      when: tap_checkout_moves | bool
-    - name: Move the checkout, checking for local work again
-      ansible.builtin.include_role:
-        name: checkout
-        tasks_from: move
-      vars:
-        tap_checkout_restart_on_refusal: true
-    - name: Start the stack and gate it
-      ansible.builtin.include_role:
-        name: stack
-      vars:
-        tap_first_boot: false
-  post_tasks:
-    - name: Release the host execution lock
-      ansible.builtin.include_role:
-        name: host_lock
-        tasks_from: release
+    # Everything after the lock runs inside one block, so the lock is released however the run ends
+    # (x1, 2026-12-06).
+    - name: Update, under the host execution lock
+      block:
+        - name: Hand the host the declaration under review (validated by the declaration role next)
+          ansible.builtin.copy:
+            src: "{{ tap_pushed_declaration_local }}"
+            dest: "{{ tap_pushed_declaration }}"
+            owner: root
+            group: root
+            mode: "0600"
+        # git module cannot fetch a bare commit at depth 1 and detach to it; the CLI pins the commit.
+        - name: Check out the pinned deploy commit on the host  # noqa: command-instead-of-module
+          ansible.builtin.command:
+            cmd: "git -C {{ tap_deploy_src }} fetch -q --depth 1 origin {{ tap_deploy_commit }}"
+          changed_when: false
+        - name: Detach to the pinned commit  # noqa: command-instead-of-module
+          ansible.builtin.command:
+            cmd: "git -C {{ tap_deploy_src }} checkout -q --detach {{ tap_deploy_commit }}"
+          changed_when: false
+        - name: Validate the declaration
+          ansible.builtin.include_role:
+            name: declaration
+          vars:
+            tap_declaration_source: "{{ tap_pushed_declaration }}"
+        - name: Check the data volume
+          ansible.builtin.include_role:
+            name: data_volume
+        - name: Check the pinned core release and look for local work (stops before any state changes)
+          ansible.builtin.include_role:
+            name: checkout
+        - name: Pull the release's images
+          ansible.builtin.include_role:
+            name: compose
+        - name: Run the container-credentials service (before the fetch, req-tap-aws-first-boot-6)
+          ansible.builtin.include_role:
+            name: creds_endpoint
+        - name: Fetch and verify the boot record
+          ansible.builtin.include_role:
+            name: boot_record
+        # Downtime begins here when the checkout moves: the stack stops, then the checkout is checked
+        # again and moved (req-tap-aws-app-update-15/-16).
+        - name: Stop the stack before moving the checkout
+          ansible.builtin.command:
+            argv: "{{ tap_stack_stop_argv }}"
+          changed_when: true
+          when: tap_checkout_moves | bool
+        - name: Move the checkout, checking for local work again
+          ansible.builtin.include_role:
+            name: checkout
+            tasks_from: move
+          vars:
+            tap_checkout_restart_on_refusal: true
+        - name: Start the stack and gate it
+          ansible.builtin.include_role:
+            name: stack
+          vars:
+            tap_first_boot: false
+      always:
+        - name: Release the host execution lock
+          ansible.builtin.include_role:
+            name: host_lock
+            tasks_from: release
