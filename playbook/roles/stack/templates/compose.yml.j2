@@ -53,6 +53,10 @@ services:
     # the data volume, with the development stack's entrypoint (from that checkout), so its root is NOT
     # read-only: it writes to the checkout, the venv and the uv cache. The image (by digest) supplies
     # the runtime: interpreter, FIPS provider, system libraries and the wheel seed.
+    # The image's own user is nonroot with gid 65532, but the box's ownership model gives the app
+    # containers group 0: the data directories are {{ tap_web_uid }}:{{ tap_web_gid }} 0770 and the checkout is
+    # group-0 writable. Without this, web could not even run its entrypoint (x1, 2026-12-06: Permission denied).
+    user: "{{ tap_web_uid }}:{{ tap_web_gid }}"
     entrypoint: ["/app/docker/entrypoint.sh"]
     env_file: [{{ tap_data_mount }}/box/bootstrap-db.env]
     environment:

@@ -134,3 +134,9 @@ def test_no_container_mounts_the_root_only_deploy_checkout():
     for name, text in texts.items():
         bad = [m for m in _re.findall(r"\{\{ tap_deploy_src \}\}[^\s\"']*:/[^\s\"']*", text)]
         assert not bad, f"{name} mounts the deploy checkout into a container: {bad}"
+
+
+def test_web_runs_with_the_group_the_ownership_model_gives_it():
+    """The image's user has gid 65532; the box's directories are owned uid 65532 group 0 (x1, 2026-12-06)."""
+    assert _render()["services"]["web"]["user"] == "65532:0"
+
