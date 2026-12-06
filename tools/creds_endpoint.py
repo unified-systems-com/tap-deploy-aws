@@ -67,7 +67,7 @@ def botocore_session() -> Any:
 
 def sts_assumer(session: Any, role_arn: str, session_name: str) -> Callable[[], dict[str, Any]]:
     """Assume `role_arn` with the instance's own credentials (botocore's default chain: IMDS), at the
-    region's own STS endpoint. The unit sets AWS_REGION and AWS_STS_REGIONAL_ENDPOINTS=regional:
+    region's own STS endpoint. The unit sets AWS_DEFAULT_REGION (what botocore reads; AWS_REGION too) and AWS_STS_REGIONAL_ENDPOINTS=regional:
     without a region botocore falls back to the global commercial endpoint, which does not accept
     GovCloud credentials."""
     client = session.create_client("sts", region_name=session.get_config_variable("region"))
@@ -158,7 +158,7 @@ def main(argv: list[str]) -> int:
         return 2
     session = botocore_session()
     if not session.get_config_variable("region"):
-        LOG.error("no AWS region is configured (AWS_REGION); refusing to start rather than reach the global STS endpoint")
+        LOG.error("no AWS region is configured (AWS_DEFAULT_REGION); refusing to start rather than reach the global STS endpoint")
         return 2
     cache = CredentialCache(
         sts_assumer(session, args.role_arn, args.session_name), timedelta(seconds=args.refresh_before_seconds)

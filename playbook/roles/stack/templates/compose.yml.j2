@@ -86,6 +86,9 @@ services:
       # standard container provider. 169.254.170.2:80 is DNATed on the app bridge to the service.
       AWS_CONTAINER_CREDENTIALS_FULL_URI: http://169.254.170.2{{ tap_creds_path }}
       AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE: /run/tap-creds/token
+      # The secret source's boto3 client takes the ambient region, and containers get no instance
+      # metadata (IMDS hop limit 1), so the region is stated. botocore reads AWS_DEFAULT_REGION.
+      AWS_DEFAULT_REGION: {{ tap_box_region }}
     volumes:
       # The checkout first: the mounts below sit inside it or beside it.
       - {{ tap_src_dir }}:/app

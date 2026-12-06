@@ -29,6 +29,7 @@ def _render(**over):
         tap_alb_subnet_cidrs=["10.0.0.0/21", "10.0.8.0/21"],
         tap_record_id="x1",
         tap_deploy_src="/opt/tap-deploy/src",
+        tap_box_region="us-gov-west-1",
     )
     ctx.update(over)
     src = (ROOT / "playbook/roles/stack/templates/compose.yml.j2").read_text()
@@ -106,3 +107,16 @@ def test_postgres_starts_with_the_declared_limits():
     command = _render(decl=decl)["services"]["db"]["command"]
     assert command[0] == "postgres"
     assert "max_connections=123" in command and "max_locks_per_transaction=777" in command
+
+
+def test_containers_are_told_the_region_botocore_reads():
+    """botocore reads AWS_DEFAULT_REGION, not AWS_REGION; containers have no IMDS to ask (x1, 2026-12-06)."""
+    web = _render()["services"]["web"]["environment"]
+    assert web["AWS_DEFAULT_REGION"] == "us-gov-west-1"
+
+
+def test_the_creds_service_and_the_stage0_fetch_name_the_region_botocore_reads():
+    unit = (ROOT / "playbook/roles/creds_endpoint/templates/tap-creds-endpoint.service.j2").read_text()
+    assert "Environment=AWS_DEFAULT_REGION={{ tap_box_region }}" in unit
+    fetch = (ROOT / "playbook/roles/boot_record/tasks/main.yml").read_text()
+    assert "AWS_DEFAULT_REGION={{ tap_box_region }}" in fetch

@@ -72,6 +72,8 @@
       - "AWS_CONTAINER_CREDENTIALS_FULL_URI=http://169.254.170.2{{ tap_creds_path }}"
       - -e
       - AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE=/run/tap-creds/token
+      - -e
+      - "AWS_DEFAULT_REGION={{ tap_box_region }}"   # the secret source's boto3 client takes the ambient region
       - -v
       - "{{ tap_creds_dir }}:/run/tap-creds:ro"
       - -e

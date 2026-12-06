@@ -93,7 +93,7 @@ def test_the_fetch_container_argv_and_env():
     task = next(t for t in tasks if t["name"] == "Fetch the record with stage-0 inside the app image")
     ctx = dict(yaml.safe_load((ROOT / "playbook/group_vars/all.yml").read_text()))
     decl = json.loads((ROOT / "examples/declarations/valid.json").read_text())
-    ctx.update(decl=decl, tap_deploy_src="/opt/tap-deploy/src")
+    ctx.update(decl=decl, tap_deploy_src="/opt/tap-deploy/src", tap_box_region="us-gov-west-1")
     env = jinja2.Environment(undefined=jinja2.StrictUndefined)
     argv = [env.from_string(str(a)).render(**ctx) for a in task["vars"]["tap_stage0_argv"]]
     assert argv[:3] == ["docker", "run", "--rm"]
