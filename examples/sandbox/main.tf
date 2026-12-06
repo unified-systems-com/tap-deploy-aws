@@ -9,6 +9,10 @@ terraform {
       source  = "hashicorp/aws"
       version = ">= 6.0.0, < 7.0.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = ">= 3.7.0, < 4.0.0"
+    }
   }
 }
 
@@ -23,6 +27,13 @@ variable "region" {
 variable "declaration" {
   description = "The box declaration's fields, as the CLI renders them from tfvars (schema/declaration.schema.json)."
   type        = any
+}
+
+variable "secret_values" {
+  description = "The \"input\" secret entries' JSON objects, keyed by entry name. Ephemeral: never in state, plan or tfvars; set TF_VAR_secret_values in the environment (or from the CI secret store)."
+  type        = map(map(string))
+  ephemeral   = true
+  sensitive   = true
 }
 
 variable "box" {
@@ -49,6 +60,8 @@ module "box" {
   fips                        = var.declaration.fips
   access                      = var.declaration.access
   secrets                     = var.declaration.secrets
+  secret_writes               = var.box.secret_writes
+  secret_values               = var.secret_values
   idp_provider_ids            = var.box.idp_provider_ids
   session_log_retention_days  = var.box.session_log_retention_days
   secret_recovery_window_days = var.box.secret_recovery_window_days

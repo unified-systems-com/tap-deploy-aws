@@ -123,6 +123,22 @@
     "deploy_repo_url": "https://github.com/unified-systems-com/tap-deploy-aws",
     "deploy_commit": "0000000000000000000000000000000000000000",
     "_sizing_note": "instance_type, root_volume.size_gib and data_volume size/iops/throughput are required launch settings with no default (req-tap-aws-sizing). Sandbox values ruled 2026-12-03 (Q75): t4g.medium (arm64; tap-web and tap-db publish arm64), 20 GiB gp3 root, 20 GiB gp3 data at the included 3000 IOPS / 125 MB/s. plugin_data_volume is required too (aws-box ruling 2026-12-06); sandbox uses 25 GiB gp3 (George, 2026-12-06), above vuln_mosaic's declared 12 GiB; raise it when the installed plugins need more.",
-    "secret_recovery_window_days": 7
+    "secret_recovery_window_days": 7,
+    "secret_writes": {
+      "secret-key": {
+        "source": "generate",
+        "version": 1,
+        "field": "secret_key",
+        "length": 64
+      },
+      "okta-client-secret": {
+        "source": "input",
+        "version": 1
+      },
+      "boot-repo-token": {
+        "source": "input",
+        "version": 1
+      }
+    }
   }
 }

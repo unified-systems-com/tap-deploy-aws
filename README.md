@@ -12,7 +12,7 @@ that has not merged yet and refuse to run rather than skip silently.
 
 | Path | What it is |
 | --- | --- |
-| `modules/box` | The Terraform module: instance, data volume, plugin data volume, internal ALB + ACM, private zone record, security groups, instance profile, app secrets role, break-glass role, empty Secrets Manager entries, session transcript log group. Declares **no backend**. |
+| `modules/box` | The Terraform module: instance, data volume, plugin data volume, internal ALB + ACM, private zone record, security groups, instance profile, app secrets role, break-glass role, Secrets Manager entries and their write-only values, session transcript log group. Declares **no backend**. |
 | `schema/declaration.schema.json` | The box declaration's JSON Schema. Every field required, none defaulted. |
 | `playbook/` | The Ansible playbook: `first-boot.yml` (run locally by user-data) and `update-tap.yml` (pushed over the declared channel). |
 | `cli/deploy` | The CLI: `plan`, `apply`, `update-tap` in this release; the spec's other operations are refused, naming when they arrive. |
@@ -33,8 +33,10 @@ names what it found, and changes nothing (`playbook/roles/checkout`).
 
 ## Rules this repository keeps
 
-- **No secret value** in Terraform state, user-data, this repository or CI logs. Secrets Manager entries
-  are created empty; an operator fills them. Their resource policy lets only the app secrets role read.
+- **No secret value** in Terraform state, the plan, user-data, this repository or CI logs. The apply
+  writes each Secrets Manager value through a write-only argument: Terraform generates some itself, and
+  the rest arrive as an ephemeral input from the environment or the CI secret store. Their resource
+  policy lets only the app secrets role read.
 - **Explicit choices.** No variable or declaration field has a default.
 - **Pinned inputs.** The deploy commit and the boot record are 40-hex commits (plus the record's sha256);
   images are named by digest.

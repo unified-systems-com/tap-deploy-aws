@@ -10,9 +10,19 @@ Collected while building phase 1; not the skill. The skill is written once X1 an
 - ACM: with `tls.certificate.request = true` the apply waits on DNS validation. Create the records the
   `acm_validation_records` output prints in the public zone you control, during the apply.
 - Register the IdP redirect URI the `idp_redirect_uris` output prints.
-- Fill each Secrets Manager entry the `secret_arns` output lists (console or
-  `aws secretsmanager put-secret-value`); Terraform never writes a value. Only the app secrets role can
-  read them back (resource policy).
+- Secrets are written by the apply, never typed into the console. `box.secret_writes` declares every
+  entry in `declaration.secrets.entries` as `generate` (Terraform makes the value, for example the
+  Django `secret-key`) or `input`. Each `input` entry's JSON object comes from the ephemeral
+  `secret_values` variable, which you supply on every plan and apply from the environment, never from
+  a tfvars file:
+
+      export TF_VAR_secret_values='{"okta-client-secret": {"client_id": "...", "client_secret": "..."},
+                                    "boot-repo-token": {"token": "..."}}'
+
+  A value is written through `secret_string_wo`, so it is never in state or the plan. It is written
+  when the entry is first created and again only when that entry's `version` is raised, which is how
+  you rotate one. In CI the same variable comes from the CI system's secret store. Only the app
+  secrets role can read the values back (resource policy).
 - Break-glass: assume the `break_glass_role_arn` role, then
   `aws ssm start-session --target <instance> --document-name <break_glass_session_document>`.
   Only that role is granted read of the transcripts (Q68a). A staging box may declare `access.break_glass: null`

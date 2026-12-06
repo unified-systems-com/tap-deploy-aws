@@ -201,8 +201,9 @@ variable "access" {
 variable "secrets" {
   description = <<-EOT
     Secrets Manager (req-tap-aws-secrets). prefix: every secret_id the record names must sit under it
-    (for example tap/x1/). entries: names (relative to prefix) the module creates EMPTY for the operator
-    to fill; Terraform never writes a value.
+    (for example tap/x1/). entries: names (relative to prefix) the module creates. secret_writes says
+    how each one gets its value; the value is written through a write-only argument and is never in
+    state or the plan.
   EOT
   type = object({
     prefix  = string
@@ -252,4 +253,50 @@ variable "session_log_retention_days" {
 variable "idp_provider_ids" {
   description = "The boot record's openid_connect provider ids; the module outputs the redirect URI to register for each (req-tap-aws-idp-2). An empty list is a declaration of no IdP."
   type        = list(string)
+}
+
+
+variable "secret_writes" {
+  description = <<-EOT
+    How each Secrets Manager entry gets its value, keyed by entry name; every entry in secrets.entries
+    is declared here, and nothing else is. source "generate": Terraform generates the value (an
+    ephemeral random_password of `length`) and stores it as {"<field>": value}. source "input": the
+    value is the entry's JSON object from the ephemeral secret_values input. Either way it is written
+    through secret_string_wo, so it is never in state or the plan. version: the write version; the
+    value is written when the entry is first created and again only when version is raised
+    (rotation). Raising a generated entry's version replaces its value.
+  EOT
+  type = map(object({
+    source  = string
+    version = number
+    field   = optional(string)
+    length  = optional(number)
+  }))
+  validation {
+    condition     = alltrue([for w in values(var.secret_writes) : contains(["generate", "input"], w.source)])
+    error_message = "secret_writes: each source is \"generate\" or \"input\"."
+  }
+  validation {
+    condition = alltrue([for w in values(var.secret_writes) :
+      w.source == "input" ? (w.field == null && w.length == null) : (w.field != null && w.length != null && w.length >= 32)
+    ])
+    error_message = "secret_writes: a \"generate\" entry sets field and a length of at least 32; an \"input\" entry sets neither."
+  }
+  validation {
+    condition     = alltrue([for w in values(var.secret_writes) : w.version >= 1 && floor(w.version) == w.version])
+    error_message = "secret_writes: each version is a whole number, starting at 1."
+  }
+}
+
+variable "secret_values" {
+  description = <<-EOT
+    The values of the "input" entries, keyed by entry name, each the JSON object TAP reads for that
+    entry (for example {"client_id": ..., "client_secret": ...}). Ephemeral: Terraform never stores it
+    in state or the plan. Supply it on every plan and apply, from the environment (TF_VAR_secret_values)
+    or the CI system's secret store; never in a tfvars file.
+  EOT
+  type        = map(map(string))
+  ephemeral   = true
+  sensitive   = true
+  nullable    = false
 }

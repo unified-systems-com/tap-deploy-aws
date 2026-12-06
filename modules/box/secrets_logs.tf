@@ -1,11 +1,12 @@
-# req-tap-aws-provision: Terraform never writes a secret value. Each declared entry is created EMPTY;
-# the operator puts the value in through the console or CLI. The resource policy lets nothing but the
-# app secrets role read the value.
+# req-tap-aws-provision: no secret value is ever in Terraform state or the plan. Each declared entry is
+# created, then given its value through a write-only argument (secret_string_wo), which Terraform sends
+# to AWS during the apply and does not keep (aws-box Q123, 2026-12-06). The resource policy lets
+# nothing but the app secrets role read the value.
 
 resource "aws_secretsmanager_secret" "entry" {
   for_each    = toset(var.secrets.entries)
   name        = "${var.secrets.prefix}${each.value}"
-  description = "TAP ${var.name_prefix}: filled by the operator; read only by the app secrets role"
+  description = "TAP ${var.name_prefix}: written write-only by the apply; read only by the app secrets role"
   kms_key_id  = local.customer_key
   tags        = local.tags
 
@@ -35,6 +36,39 @@ resource "aws_secretsmanager_secret_policy" "entry" {
   for_each   = toset(var.secrets.entries)
   secret_arn = aws_secretsmanager_secret.entry[each.value].arn
   policy     = data.aws_iam_policy_document.entry[each.value].json
+}
+
+# Every entry is declared in secret_writes, and secret_writes names only declared entries: an entry
+# nobody fills, or a write aimed at nothing, is refused at plan rather than discovered at first boot.
+locals {
+  secret_writes_generate = { for k, w in var.secret_writes : k => w if w.source == "generate" }
+  secret_writes_input    = { for k, w in var.secret_writes : k => w if w.source == "input" }
+}
+
+check "secret_writes_cover_entries" {
+  assert {
+    condition     = toset(keys(var.secret_writes)) == toset(var.secrets.entries)
+    error_message = "secret_writes must declare exactly the entries in secrets.entries."
+  }
+}
+
+ephemeral "random_password" "generated" {
+  for_each = local.secret_writes_generate
+  length   = each.value.length
+}
+
+resource "aws_secretsmanager_secret_version" "generated" {
+  for_each                 = local.secret_writes_generate
+  secret_id                = aws_secretsmanager_secret.entry[each.key].id
+  secret_string_wo         = jsonencode({ (each.value.field) = ephemeral.random_password.generated[each.key].result })
+  secret_string_wo_version = each.value.version
+}
+
+resource "aws_secretsmanager_secret_version" "input" {
+  for_each                 = local.secret_writes_input
+  secret_id                = aws_secretsmanager_secret.entry[each.key].id
+  secret_string_wo         = jsonencode(var.secret_values[each.key])
+  secret_string_wo_version = each.value.version
 }
 
 # Break-glass session transcripts (req-tap-aws-access-4).
