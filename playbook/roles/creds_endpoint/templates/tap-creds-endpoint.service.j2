@@ -1,0 +1,30 @@
+# Managed by tap-deploy-aws (tap#1499, Q82a): serves the app containers the app secrets role's
+# credentials (GetSecretValue on {{ decl.secrets.prefix }} only). A new bearer token at every start.
+[Unit]
+Description=TAP scoped container-credentials service
+After=docker.service tap-creds-firewall.service network-online.target
+Requires=tap-creds-firewall.service
+Wants=network-online.target
+Before=tap-stack.service
+
+[Service]
+Type=simple
+# The box's own region and its regional STS endpoint (the global endpoint refuses GovCloud credentials).
+Environment=AWS_REGION={{ tap_box_region }}
+Environment=AWS_STS_REGIONAL_ENDPOINTS=regional
+# {{ tap_creds_dir }} is kept across restarts (RuntimeDirectoryPreserve) so the app containers' read-only
+# bind mount of the directory sees each new token; the file is replaced, the directory never is.
+RuntimeDirectory={{ tap_creds_dir | regex_replace('^/run/', '') }}
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ExecStartPre=/bin/sh -c 'umask 0222; rm -f {{ tap_creds_dir }}/token; od -An -tx1 -N32 /dev/urandom | tr -d "[:space:]" > {{ tap_creds_dir }}/token'
+ExecStart={{ tap_ansible_venv }}/bin/python {{ tap_deploy_src }}/tools/creds_endpoint.py --bind {{ tap_app_gateway }} --port {{ tap_creds_port }} --path {{ tap_creds_path }} --token-file {{ tap_creds_dir }}/token --role-arn {{ tap_app_secrets_role_arn }} --session-name tap-creds-{{ ansible_hostname }} --refresh-before-seconds {{ tap_creds_refresh_before_seconds }}
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

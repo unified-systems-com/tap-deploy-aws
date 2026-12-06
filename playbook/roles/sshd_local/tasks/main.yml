@@ -1,0 +1,23 @@
+# sshd for the ssm channel (req-tap-aws-access): listening on loopback only, keys only, short-lived
+# keys through EC2 Instance Connect. Nothing reaches TCP 22 from outside the box (req-tap-aws-access-1),
+# and the security group has no rule for 22 either.
+- name: Configure sshd for loopback-only, key-only access
+  ansible.builtin.template:
+    src: tap-ssm.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-tap-ssm.conf
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  when: "'ssm' in decl.access.channels"
+  notify: Restart sshd
+
+- name: Apply a changed sshd configuration now, before proving it
+  ansible.builtin.meta: flush_handlers
+
+- name: Prove sshd listens on loopback only
+  ansible.builtin.shell: |
+    set -o pipefail
+    ss -Hltn 'sport = :22' | awk '{print $4}' | grep -v -E '^(127\.0\.0\.1|\[::1\]):22$' && exit 1 || exit 0
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when: "'ssm' in decl.access.channels"

@@ -1,0 +1,27 @@
+# aws-secrets-source on a phase 1 staging box (req-tap-aws-secrets-6, aws-box Q96d). It is installed by
+# the existing development hook, not by this play: web's entrypoint word-splits TAP_SECRET_SOURCE_DISTS
+# ("--require-hashes -r <mount>/requirements.txt") into `uv pip install --python /app/.venv ...` ahead of
+# pre-boot, so the pinned wheel and its closure land hash-checked in the venv volume at every start, and
+# a differing hash fails the start. Never baked into an image; nothing installs on the host.
+# This role checks the deploy release carries the pin the runtime definition mounts.
+- name: Check the pinned, hash-locked secret-source requirements are present
+  ansible.builtin.stat:
+    path: "{{ tap_deploy_src }}/{{ aws_secrets_source_requirements }}"
+  register: tap_secret_source_req
+
+- name: Refuse a deploy release without the pinned requirements file
+  ansible.builtin.fail:
+    msg: "{{ aws_secrets_source_requirements }} is missing from the deploy checkout; the secret source cannot install."
+  when: not tap_secret_source_req.stat.exists
+
+- name: Read the requirements file
+  ansible.builtin.slurp:
+    src: "{{ tap_deploy_src }}/{{ aws_secrets_source_requirements }}"
+  register: tap_secret_source_req_raw
+
+- name: Refuse a requirements file that does not pin the declared version by hash
+  ansible.builtin.assert:
+    that:
+      - ("aws_secrets_source-" ~ aws_secrets_source_version ~ "-py3-none-any.whl") in (tap_secret_source_req_raw.content | b64decode)
+      - (tap_secret_source_req_raw.content | b64decode) is search('--hash=sha256:[0-9a-f]{64}')
+    fail_msg: "{{ aws_secrets_source_requirements }} does not pin aws-secrets-source {{ aws_secrets_source_version }} by hash."

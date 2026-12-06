@@ -1,0 +1,15 @@
+# Managed by tap-deploy-aws (tap#1499): the container-credentials path's iptables rules.
+[Unit]
+Description=TAP container-credentials firewall rules
+After=docker.service
+Requires=docker.service
+Before=tap-creds-endpoint.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/tap-box/creds-firewall.sh apply
+ExecStop=/usr/local/libexec/tap-box/creds-firewall.sh remove
+
+[Install]
+WantedBy=multi-user.target

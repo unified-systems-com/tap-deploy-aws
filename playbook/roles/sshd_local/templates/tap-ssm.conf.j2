@@ -1,0 +1,9 @@
+# Managed by tap-deploy-aws (req-tap-aws-access): SSH reaches this box only through Session Manager
+# (AWS-StartSSHSession), which connects to loopback. Keys arrive through EC2 Instance Connect, valid
+# for 60 seconds; no authorized key persists.
+ListenAddress 127.0.0.1
+ListenAddress ::1
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AuthenticationMethods publickey
