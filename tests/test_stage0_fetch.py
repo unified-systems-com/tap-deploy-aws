@@ -106,7 +106,7 @@ def test_the_fetch_container_argv_and_env():
     data = [m for m in mounts if m.startswith("/var/lib/tap/")]
     assert data == ["/var/lib/tap/staging/boot:/stage/boot"]  # nothing else of the data volume
     assert "/run/tap-box/creds:/run/tap-creds:ro" in mounts
-    assert "/opt/tap-deploy/src/release/secret-source:/run/tap-secret-source:ro" in mounts
+    assert "/etc/tap-box/share/secret-source:/run/tap-secret-source:ro" in mounts
     assert argv[argv.index("--tmpfs") + 1].startswith("/tmp")
     assert not any(re.search(r"169\\.254\\.169\\.254|--network=host", a) for a in argv)
     assert argv[-5:-4] == ["/usr/local/bin/tap-stage0-fetch"]

@@ -96,7 +96,7 @@ services:
       # re-seeds both when the image digest changes (req-tap-aws-runtime-11).
       - venv:/app/.venv
       - uv_cache:/home/nonroot/.cache/uv
-      - {{ tap_deploy_src }}/release/secret-source:{{ tap_secret_source_mount }}:ro
+      - {{ tap_container_share }}/secret-source:{{ tap_secret_source_mount }}:ro
       - {{ tap_data_mount }}/installation:/var/lib/tap/installation
       - {{ tap_data_mount }}/files:/var/lib/tap/files
       - {{ tap_data_mount }}/plugin-data:/var/lib/tap/plugin-data

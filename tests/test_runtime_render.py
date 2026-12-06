@@ -89,7 +89,7 @@ def test_web_is_the_staging_shape():
     assert web["tmpfs"] == ["/run/tap-gunicorn:size=4m,mode=1777", "/run/tap-queue:size=64k,mode=1777"]
     env = web["environment"]
     assert env["TAP_SECRET_SOURCE_DISTS"] == "--require-hashes -r /run/tap-secret-source/requirements.txt"
-    assert "/opt/tap-deploy/src/release/secret-source:/run/tap-secret-source:ro" in vols
+    assert "/etc/tap-box/share/secret-source:/run/tap-secret-source:ro" in vols
     assert env["DEBUG"] == "false" and env["TAP_SERVE_PROFILE"] == "production"
 
 
@@ -120,3 +120,17 @@ def test_the_creds_service_and_the_stage0_fetch_name_the_region_botocore_reads()
     assert "Environment=AWS_DEFAULT_REGION={{ tap_box_region }}" in unit
     fetch = (ROOT / "playbook/roles/boot_record/tasks/main.yml").read_text()
     assert "AWS_DEFAULT_REGION={{ tap_box_region }}" in fetch
+
+
+def test_no_container_mounts_the_root_only_deploy_checkout():
+    """The deploy checkout is root 0700; containers (uid 65532) read only the published share (x1, 2026-12-06)."""
+    import re as _re
+
+    texts = {
+        "compose": (ROOT / "playbook/roles/stack/templates/compose.yml.j2").read_text(),
+        "stack unit": (ROOT / "playbook/roles/stack/templates/tap-stack.service.j2").read_text(),
+        "boot_record": (ROOT / "playbook/roles/boot_record/tasks/main.yml").read_text(),
+    }
+    for name, text in texts.items():
+        bad = [m for m in _re.findall(r"\{\{ tap_deploy_src \}\}[^\s\"']*:/[^\s\"']*", text)]
+        assert not bad, f"{name} mounts the deploy checkout into a container: {bad}"

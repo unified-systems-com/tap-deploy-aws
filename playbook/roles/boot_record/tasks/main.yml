@@ -81,9 +81,9 @@
       - -v
       - "{{ tap_stage0_secrets_dir }}:/run/tap-secrets:ro"
       - -v
-      - "{{ tap_deploy_src }}/release/secret-source:{{ tap_secret_source_mount }}:ro"
+      - "{{ tap_container_share }}/secret-source:{{ tap_secret_source_mount }}:ro"
       - -v
-      - "{{ tap_deploy_src }}/tools/stage0_fetch.sh:/usr/local/bin/tap-stage0-fetch:ro"
+      - "{{ tap_container_share }}/tools/stage0_fetch.sh:/usr/local/bin/tap-stage0-fetch:ro"
       - --tmpfs
       - "/tmp:mode=1777"
       - -e
@@ -115,7 +115,7 @@
       - -v
       - "{{ tap_data_mount }}/staging/boot:/r:ro"
       - -v
-      - "{{ tap_deploy_src }}/tools:/t:ro"
+      - "{{ tap_container_share }}/tools:/t:ro"
       - --entrypoint
       - python
       - "{{ decl.release.images.web }}"
