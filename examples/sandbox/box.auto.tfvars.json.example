@@ -96,7 +96,7 @@
       "throughput": 125
     },
     "plugin_data_volume": {
-      "size_gib": 10,
+      "size_gib": 25,
       "type": "gp3",
       "iops": 3000,
       "throughput": 125
@@ -122,7 +122,7 @@
     "session_log_retention_days": 90,
     "deploy_repo_url": "https://github.com/unified-systems-com/tap-deploy-aws",
     "deploy_commit": "0000000000000000000000000000000000000000",
-    "_sizing_note": "instance_type, root_volume.size_gib and data_volume size/iops/throughput are required launch settings with no default (req-tap-aws-sizing). Sandbox values ruled 2026-12-03 (Q75): t4g.medium (arm64; tap-web and tap-db publish arm64), 20 GiB gp3 root, 20 GiB gp3 data at the included 3000 IOPS / 125 MB/s. plugin_data_volume is required too (aws-box ruling 2026-12-06); sandbox starts at 10 GiB gp3 (George, 2026-12-06), a setting to raise when the installed plugins need more.",
+    "_sizing_note": "instance_type, root_volume.size_gib and data_volume size/iops/throughput are required launch settings with no default (req-tap-aws-sizing). Sandbox values ruled 2026-12-03 (Q75): t4g.medium (arm64; tap-web and tap-db publish arm64), 20 GiB gp3 root, 20 GiB gp3 data at the included 3000 IOPS / 125 MB/s. plugin_data_volume is required too (aws-box ruling 2026-12-06); sandbox uses 25 GiB gp3 (George, 2026-12-06), above vuln_mosaic's declared 12 GiB; raise it when the installed plugins need more.",
     "secret_recovery_window_days": 7
   }
 }
