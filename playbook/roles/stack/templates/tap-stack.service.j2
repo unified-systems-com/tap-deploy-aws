@@ -17,8 +17,11 @@ ExecStartPre={{ tap_ansible_venv }}/bin/python {{ tap_deploy_src }}/tools/valida
 ExecStartPre=/usr/bin/docker run --rm --network=none -e PYTHONPATH=/app -v {{ tap_data_mount }}/box/boot:/r:ro -v {{ tap_container_share }}/tools:/t:ro --entrypoint python {{ decl.release.images.web }} /t/record_check.py /r/{{ tap_record_id }}.boot.json {{ decl.boot_record.sha256 }}
 {% if tap_secret_pointers_available %}
 # Regenerate the pointer envelopes at every start; never kept on the data volume (req-tap-aws-secrets).
-ExecStartPre=/usr/bin/rm -rf {{ tap_secret_pointers_dir }}
+# The pointer directory is emptied in place, never removed: a running web container bind-mounts it, and
+# removing and recreating it left that container looking at the deleted directory, so web's health check
+# found no secrets ("no secret file found for tap.installation:secret_key", x1, 2026-12-06).
 ExecStartPre=/usr/bin/install -d -m 0750 -o {{ tap_web_uid }} -g {{ tap_web_gid }} {{ tap_secret_pointers_dir }}
+ExecStartPre=/usr/bin/find {{ tap_secret_pointers_dir }} -mindepth 1 -delete
 ExecStartPre=/usr/bin/docker run --rm --network=none --user {{ tap_web_uid }}:{{ tap_web_gid }} -e TAP_SECRETS_ROOT=/run/tap-secrets -v {{ tap_secret_pointers_dir }}:/run/tap-secrets -v {{ tap_data_mount }}/box/boot:/r:ro --entrypoint python {{ decl.release.images.web }} -m tap.secret_pointers --record /r/{{ tap_record_id }}.boot.json --prefix {{ decl.secrets.prefix }}
 {% else %}
 # Pointer envelopes are switched off (tap_secret_pointers_available is false).

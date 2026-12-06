@@ -140,3 +140,10 @@ def test_web_runs_with_the_group_the_ownership_model_gives_it():
     """The image's user has gid 65532; the box's directories are owned uid 65532 group 0 (x1, 2026-12-06)."""
     assert _render()["services"]["web"]["user"] == "65532:0"
 
+
+def test_the_pointer_directory_is_emptied_in_place_never_removed():
+    """A running web bind-mounts it; rm -rf and recreate left web on the deleted directory (x1, 2026-12-06)."""
+    unit = (ROOT / "playbook/roles/stack/templates/tap-stack.service.j2").read_text()
+    assert "rm -rf {{ tap_secret_pointers_dir }}" not in unit
+    assert "find {{ tap_secret_pointers_dir }} -mindepth 1 -delete" in unit
+
