@@ -76,7 +76,9 @@ services:
       # The bootstrap secret source (req-tap-aws-secrets, aws-box Q96d): the entrypoint word-splits this
       # into `uv pip install --python /app/.venv ...` ahead of pre-boot, so the pinned wheel and its
       # closure install hash-checked into the venv volume; a differing hash fails the start.
-      TAP_SECRET_SOURCE_DISTS: "--require-hashes -r {{ tap_secret_source_mount }}/requirements.txt"
+      # --no-config: TAP's /app/pyproject.toml declares uv constraint-dependencies, which uv applies from
+      # the working directory and which fail --require-hashes; the lock alone decides (x1, 2026-12-06).
+      TAP_SECRET_SOURCE_DISTS: "--no-config --require-hashes -r {{ tap_secret_source_mount }}/requirements.txt"
       # The trusted proxy (tap#503, req-tap-aws-tls-6): one declaration, read by gunicorn and Django.
       # Only the edge's pinned address may tell TAP a request arrived over HTTPS; tap-nginx always
       # sets X-Forwarded-Proto https.

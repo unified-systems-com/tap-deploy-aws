@@ -88,7 +88,7 @@ def test_web_is_the_staging_shape():
     assert set(c["volumes"]) == {"venv", "uv_cache"}
     assert web["tmpfs"] == ["/run/tap-gunicorn:size=4m,mode=1777", "/run/tap-queue:size=64k,mode=1777"]
     env = web["environment"]
-    assert env["TAP_SECRET_SOURCE_DISTS"] == "--require-hashes -r /run/tap-secret-source/requirements.txt"
+    assert env["TAP_SECRET_SOURCE_DISTS"] == "--no-config --require-hashes -r /run/tap-secret-source/requirements.txt"
     assert "/etc/tap-box/share/secret-source:/run/tap-secret-source:ro" in vols
     assert env["DEBUG"] == "false" and env["TAP_SERVE_PROFILE"] == "production"
 

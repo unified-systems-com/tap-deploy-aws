@@ -16,7 +16,10 @@ OUT="${TAP_STAGE0_OUT:-/stage/boot}"
 [ "$#" -eq 4 ] || [ "$#" -eq 5 ] || { echo "usage: $0 <repo> <path> <commit> <sha256> [<credential>]" >&2; exit 64; }
 
 if [ "$#" -eq 5 ]; then
-    uv pip install --quiet --no-cache --python "$(command -v python)" --target "$TARGET" \
+    # --no-config: the image's /app/pyproject.toml declares uv constraint-dependencies (pydantic<3, ...),
+    # which uv applies from the working directory; unhashed constraints fail --require-hashes (x1,
+    # 2026-12-06). The lock alone decides what is installed.
+    uv pip install --quiet --no-config --no-cache --python "$(command -v python)" --target "$TARGET" \
         --require-hashes -r "$REQUIREMENTS"
     PYTHONPATH="$TARGET${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONPATH
