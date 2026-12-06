@@ -85,7 +85,9 @@
       - -v
       - "{{ tap_container_share }}/tools/stage0_fetch.sh:/usr/local/bin/tap-stage0-fetch:ro"
       - --tmpfs
-      - "/tmp:mode=1777"
+      # exec: tap.boot_pointer writes its git askpass helper here (memory only, never the disk), and
+      # Docker mounts a tmpfs noexec by default: "cannot exec '/tmp/tap-stage0-askpass-...'" (x1, 2026-12-06).
+      - "/tmp:mode=1777,exec"
       - -e
       - "TAP_SECRET_SOURCE_REQUIREMENTS={{ tap_secret_source_mount }}/requirements.txt"
       - -v

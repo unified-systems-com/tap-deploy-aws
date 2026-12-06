@@ -111,3 +111,14 @@ def test_the_fetch_container_argv_and_env():
     assert not any(re.search(r"169\\.254\\.169\\.254|--network=host", a) for a in argv)
     assert argv[-5:-4] == ["/usr/local/bin/tap-stage0-fetch"]
     assert argv[-4:] == [decl["boot_record"]["repo_url"], decl["boot_record"]["path"], decl["boot_record"]["commit"], decl["boot_record"]["sha256"]]
+
+
+def test_the_fetch_tmpfs_allows_the_askpass_helper_to_run():
+    """Docker's tmpfs is noexec by default; the git askpass helper lives on it (x1, 2026-12-06)."""
+    yaml = pytest.importorskip("yaml")
+    tasks = yaml.safe_load((ROOT / "playbook/roles/boot_record/tasks/main.yml").read_text())
+    task = next(t for t in tasks if t["name"] == "Fetch the record with stage-0 inside the app image")
+    argv = task["vars"]["tap_stage0_argv"]
+    tmpfs = [argv[i + 1] for i, a in enumerate(argv) if a == "--tmpfs"]
+    assert tmpfs and all("exec" in t.split(":", 1)[1].split(",") for t in tmpfs if t.startswith("/tmp:")), tmpfs
+
