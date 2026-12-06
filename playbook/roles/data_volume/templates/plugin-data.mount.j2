@@ -1,0 +1,16 @@
+# Managed by tap-deploy-aws. The plugin data volume, by filesystem label, inside the data volume
+# (TAP_PLUGIN_DATA_ROOT; aws-box ruling 2026-12-06).
+[Unit]
+Description=TAP plugin data volume
+Requires=var-lib-tap.mount
+After=var-lib-tap.mount
+Before=tap-stack.service
+
+[Mount]
+What=/dev/disk/by-label/{{ tap_plugin_data_label }}
+Where={{ tap_data_mount }}/plugin-data
+Type=xfs
+Options=defaults,nodev,nosuid
+
+[Install]
+WantedBy=multi-user.target

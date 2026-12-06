@@ -76,9 +76,27 @@ resource "aws_ebs_volume" "data" {
   tags              = merge(local.tags, { Name = "${var.name_prefix}-data", "tap:volume" = "data" })
 }
 
+resource "aws_ebs_volume" "plugin_data" {
+  availability_zone = data.aws_subnet.box.availability_zone
+  size              = var.plugin_data_volume.size_gib
+  type              = var.plugin_data_volume.type
+  iops              = var.plugin_data_volume.iops
+  throughput        = var.plugin_data_volume.throughput
+  encrypted         = true
+  kms_key_id        = local.customer_key
+  tags              = merge(local.tags, { Name = "${var.name_prefix}-plugin-data", "tap:volume" = "plugin-data" })
+}
+
 resource "aws_volume_attachment" "data" {
   # The playbook finds the volume by its EBS volume id (the NVMe serial), not by this name.
   device_name = "/dev/sdf"
   volume_id   = aws_ebs_volume.data.id
+  instance_id = aws_instance.box.id
+}
+
+resource "aws_volume_attachment" "plugin_data" {
+  # Mounted by filesystem label inside the data volume's plugin-data/ directory.
+  device_name = "/dev/sdg"
+  volume_id   = aws_ebs_volume.plugin_data.id
   instance_id = aws_instance.box.id
 }

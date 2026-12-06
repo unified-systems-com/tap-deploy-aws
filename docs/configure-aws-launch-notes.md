@@ -25,4 +25,4 @@ Collected while building phase 1; not the skill. The skill is written once X1 an
   `127.0.0.1 <hostname>`, then browse `https://<hostname>/`. The forwarded connection reaches the ALB from
   the box, so `alb_client_cidrs` need only cover the box's subnet. A local port other than 443 works if
   the IdP redirect URI names that port too.
-- Sizing (instance type, root and data volume) has no defaults; record the sizes chosen and why.
+- Sizing (instance type, root, data and plugin data volumes) has no defaults; record the sizes chosen and why. Size the plugin data volume from the installed plugins' declared data needs.

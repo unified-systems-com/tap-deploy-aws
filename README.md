@@ -12,7 +12,7 @@ that has not merged yet and refuse to run rather than skip silently.
 
 | Path | What it is |
 | --- | --- |
-| `modules/box` | The Terraform module: instance, data volume, internal ALB + ACM, private zone record, security groups, instance profile, app secrets role, break-glass role, empty Secrets Manager entries, session transcript log group. Declares **no backend**. |
+| `modules/box` | The Terraform module: instance, data volume, plugin data volume, internal ALB + ACM, private zone record, security groups, instance profile, app secrets role, break-glass role, empty Secrets Manager entries, session transcript log group. Declares **no backend**. |
 | `schema/declaration.schema.json` | The box declaration's JSON Schema. Every field required, none defaulted. |
 | `playbook/` | The Ansible playbook: `first-boot.yml` (run locally by user-data) and `update-tap.yml` (pushed over the declared channel). |
 | `cli/deploy` | The CLI: `plan`, `apply`, `update-tap` in this release; the spec's other operations are refused, naming when they arrive. |

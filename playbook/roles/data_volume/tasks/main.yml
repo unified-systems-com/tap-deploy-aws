@@ -1,32 +1,10 @@
-# The data volume (req-tap-aws-data-volume, req-tap-aws-first-boot step 2).
-# Format ONLY a device with no filesystem at all; a filesystem without the TAP layout is refused.
-- name: Wait for the data volume's device (Terraform attaches it after launch; no timeout)
-  ansible.builtin.shell: |
-    until [ -b "{{ tap_data_device }}" ]; do sleep 2; done
-  changed_when: false
-
-- name: Read the device's filesystem, if any
-  ansible.builtin.command:
-    argv: [blkid, -o, export, "{{ tap_data_device }}"]
-  register: tap_blkid
-  changed_when: false
-  failed_when: tap_blkid.rc not in [0, 2]
-
-- name: Classify the device
-  ansible.builtin.set_fact:
-    tap_device_blank: "{{ tap_blkid.rc == 2 }}"
-    tap_device_label: "{{ (tap_blkid.stdout | regex_search('LABEL=(.*)', '\\1') | default([''], true))[0] }}"
-
-- name: Refuse a filesystem that is not a TAP data volume (req-tap-aws-first-boot-5)
-  ansible.builtin.fail:
-    msg: "{{ tap_data_device }} carries a filesystem labelled '{{ tap_device_label }}', not '{{ tap_data_label }}'; refusing to format or use it."
-  when: not tap_device_blank and tap_device_label != tap_data_label
-
-- name: Format a blank data volume
-  ansible.builtin.command:
-    argv: [mkfs.xfs, -L, "{{ tap_data_label }}", "{{ tap_data_device }}"]
-  when: tap_device_blank
-  changed_when: true
+# The data volume (req-tap-aws-data-volume, req-tap-aws-first-boot step 2) and, inside it, the plugin
+# data volume (aws-box ruling 2026-12-06). Each is formatted only when blank, never when foreign.
+- name: Prepare the data volume
+  ansible.builtin.include_tasks: prepare.yml
+  vars:
+    tap_volume_device: "{{ tap_data_device }}"
+    tap_volume_label: "{{ tap_data_label }}"
 
 - name: Install the data volume's mount unit (mounted by label, before the stack)
   ansible.builtin.template:
@@ -67,3 +45,37 @@
     - { path: box, owner: root, group: root, mode: "0700" }
     - { path: box/boot, owner: root, group: root, mode: "0755" }
     - { path: box/backups, owner: root, group: root, mode: "0700" }
+
+- name: Prepare the plugin data volume
+  ansible.builtin.include_tasks: prepare.yml
+  vars:
+    tap_volume_device: "{{ tap_plugin_data_device }}"
+    tap_volume_label: "{{ tap_plugin_data_label }}"
+
+- name: Install the plugin data volume's mount unit (inside the data volume, before the stack)
+  ansible.builtin.template:
+    src: plugin-data.mount.j2
+    dest: "/etc/systemd/system/{{ tap_plugin_data_unit }}"
+    mode: "0644"
+
+- name: Mount the plugin data volume
+  ansible.builtin.systemd_service:
+    name: "{{ tap_plugin_data_unit }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Prove plugin-data/ is its own volume, not a directory of the data volume
+  ansible.builtin.command:
+    argv: [findmnt, --noheadings, --output, SOURCE, --mountpoint, "{{ tap_data_mount }}/plugin-data"]
+  register: tap_plugin_findmnt
+  changed_when: false
+  failed_when: tap_plugin_findmnt.rc != 0 or tap_plugin_findmnt.stdout | trim == '' or tap_plugin_findmnt.stdout | trim == tap_findmnt.stdout | trim
+
+- name: Give the plugin data volume's root to tap-web (a fresh filesystem's root is root's)
+  ansible.builtin.file:
+    path: "{{ tap_data_mount }}/plugin-data"
+    state: directory
+    owner: "{{ tap_web_uid }}"
+    group: "{{ tap_web_gid }}"
+    mode: "0770"

@@ -8,6 +8,11 @@ output "data_volume_id" {
   value       = aws_ebs_volume.data.id
 }
 
+output "plugin_data_volume_id" {
+  description = "The plugin data volume's EBS id."
+  value       = aws_ebs_volume.plugin_data.id
+}
+
 output "alb_dns_name" {
   description = "The internal ALB's DNS name (the private zone aliases hostname to it)."
   value       = aws_lb.this.dns_name

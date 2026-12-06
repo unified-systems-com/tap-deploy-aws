@@ -64,6 +64,20 @@ variable "data_volume" {
   }
 }
 
+variable "plugin_data_volume" {
+  description = "The plugin data volume, mounted at /var/lib/tap/plugin-data (TAP_PLUGIN_DATA_ROOT), separate from the data volume so a plugin's corpus can neither fill nor be sized by the installation's own state (aws-box ruling 2026-12-06). Same shape and rules as data_volume."
+  type = object({
+    size_gib   = number
+    type       = string
+    iops       = number
+    throughput = number
+  })
+  validation {
+    condition     = var.plugin_data_volume.size_gib != null && var.plugin_data_volume.size_gib >= 1
+    error_message = "plugin_data_volume.size_gib must be set (there is no default): size it from the installed plugins' declared data needs; iops and throughput are set explicitly, null where the type has none."
+  }
+}
+
 variable "network" {
   description = "Where the box and its ALB land. The box subnet is private (no public address); the ALB needs two subnets in different AZs."
   type = object({

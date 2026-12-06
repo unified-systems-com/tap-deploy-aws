@@ -39,6 +39,7 @@ module "box" {
   instance_type               = var.box.instance_type
   root_volume                 = var.box.root_volume
   data_volume                 = var.box.data_volume
+  plugin_data_volume          = var.box.plugin_data_volume
   network                     = var.box.network
   hostname                    = var.declaration.hostname
   tls                         = var.declaration.tls
