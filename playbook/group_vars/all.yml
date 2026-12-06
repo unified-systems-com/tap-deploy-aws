@@ -5,7 +5,7 @@ tap_lock_file: /var/lock/tap-deploy.lock
 tap_data_mount: /var/lib/tap
 tap_data_label: tap-data
 tap_data_device: /dev/sdf             # ec2-utils' udev rule links the EBS attachment name to its NVMe device
-tap_plugin_data_label: tap-plugin-data
+tap_plugin_data_label: tap-plugins          # XFS labels are at most 12 characters
 tap_plugin_data_device: /dev/sdg
 # systemd names a mount unit after its escaped path (systemd-escape -p --suffix=mount); single-quoted so YAML keeps the backslash.
 tap_plugin_data_unit: 'var-lib-tap-plugin\x2ddata.mount'
