@@ -20,7 +20,9 @@ resource "aws_vpc_security_group_ingress_rule" "alb_https_in" {
 }
 
 # declaration.ingress: the ranges an internet-facing ALB admits ("any" = 0.0.0.0/0). The in-VPC client
-# ranges above stay, so an SSM port forward from the box still works on a public box.
+# ranges above are kept but no longer reach a public ALB: its name resolves to public addresses even inside
+# the VPC, so in-VPC traffic (an SSM port forward from the box included) leaves through the NAT gateway and
+# arrives from the NAT's public address. List that address in ingress if in-VPC clients need the front door.
 resource "aws_vpc_security_group_ingress_rule" "alb_https_public" {
   for_each          = toset(local.ingress_public_cidrs)
   security_group_id = aws_security_group.alb.id
