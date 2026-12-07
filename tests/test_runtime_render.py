@@ -193,3 +193,11 @@ def test_a_public_alb_admits_only_the_declared_ingress():
     assert "for_each          = local.ingress_public ? toset([]) : toset(var.network.alb_client_cidrs)" in net
     assert "toset(local.ingress_public_cidrs)" in net
 
+
+def test_the_alb_security_group_is_replaced_without_deadlock():
+    """x1, 2026-12-07: destroy-then-create stalled on the box rule that referenced the old group."""
+    net = (ROOT / "modules/box/network.tf").read_text()
+    block = net[net.index('resource "aws_security_group" "alb"'):net.index('resource "aws_vpc_security_group_ingress_rule" "alb_https_in"')]
+    assert "create_before_destroy = true" in block
+    assert '"${var.name_prefix}-alb-public" : "${var.name_prefix}-alb"' in block
+

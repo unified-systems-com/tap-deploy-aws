@@ -2,12 +2,19 @@
 # 443 only. DNS and time use the VPC resolver and Amazon Time Sync, which need no rule.
 
 resource "aws_security_group" "alb" {
-  name = "${var.name_prefix}-alb"
+  # The name follows the exposure, and the group is created before the old one is destroyed: replacing it
+  # in place deadlocked on x1 (2026-12-07), because the box's inbound rule still referenced the old group
+  # when Terraform tried to delete it. An internal box keeps its old name, so it is not churned.
+  name = local.ingress_public ? "${var.name_prefix}-alb-public" : "${var.name_prefix}-alb"
   # The internal wording is kept byte-for-byte: a security group's description forces replacement, so an
   # internal box must not be churned by this change (AI review of tap-deploy-aws PR 4).
   description = local.ingress_public ? "TAP ${var.name_prefix}: internet-facing ALB, HTTPS from declared ingress ranges only" : "TAP ${var.name_prefix}: internal ALB, HTTPS from declared client ranges"
   vpc_id      = var.network.vpc_id
   tags        = merge(local.tags, { Name = "${var.name_prefix}-alb" })
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_https_in" {
