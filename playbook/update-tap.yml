@@ -18,6 +18,20 @@
     # (x1, 2026-12-06).
     - name: Update, under the host execution lock
       block:
+        # Between the CLI's lock-held preparation and this play's lock there is a gap; another update's
+        # preparation could replace the checkout or the declaration in it. So, under the lock, the play
+        # refuses unless both are exactly what this run prepared (AI review of tap PR 1819).
+        - name: Refuse unless the prepared declaration and checkout are this run's
+          ansible.builtin.shell: |
+            set -o pipefail
+            got=$(sha256sum {{ tap_pushed_declaration }} | cut -d' ' -f1)
+            [ "$got" = "{{ tap_expected_declaration_sha256 }}" ] || { echo "pushed declaration changed since this run prepared it"; exit 1; }
+            head=$(git -C {{ tap_deploy_src }} rev-parse HEAD)
+            [ "$head" = "{{ tap_deploy_commit }}" ] || { echo "deploy checkout is at $head, not {{ tap_deploy_commit }}"; exit 1; }
+          args:
+            executable: /bin/bash
+          changed_when: false
+          when: tap_expected_declaration_sha256 is defined
         - name: Hand the host the declaration under review (validated by the declaration role next)
           ansible.builtin.copy:
             src: "{{ tap_pushed_declaration_local }}"

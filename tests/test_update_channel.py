@@ -31,3 +31,22 @@ def test_update_tap_prepares_under_the_host_lock():
 
 def test_update_tap_needs_only_terraform_and_aws_on_the_runner():
     assert '"ansible-playbook", "ssh-keygen"' not in CLI
+
+
+def test_the_play_checks_its_inputs_under_the_lock():
+    """Closes the gap between lock-held preparation and the play's own lock (AI review of tap PR 1819)."""
+    assert "tap_expected_declaration_sha256=" in _update_tap_source()
+    play = (Path(__file__).resolve().parent.parent / "playbook" / "update-tap.yml").read_text()
+    assert play.index("Refuse unless the prepared declaration and checkout are this run's") < play.index(
+        "Hand the host the declaration under review"
+    )
+
+
+def test_the_play_runs_from_this_runs_own_copy():
+    """A later preparation moving the shared checkout must not change the play Ansible loads (PR 3 review)."""
+    body = _update_tap_source()
+    assert "cp -a {src}/playbook {rundir}/playbook" in body
+    assert 'f"cd {rundir}/playbook' in body
+    # The copy is part of `prepare`, which runs under `flock -n`; the launch line comes after it.
+    assert body.index("cp -a {src}/playbook") < body.index("start = [")
+

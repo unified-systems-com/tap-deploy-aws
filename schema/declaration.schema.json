@@ -444,7 +444,7 @@
     "login_url": {
       "description": "Where TAP sends a visitor who is not signed in: TAP_LOGIN_URL, which also sets where logout lands. Required, no default (George, 2026-12-06). A box whose only login is an identity provider names that provider's start page, for example /auth/oidc/okta/login/, so nobody is offered a passkey ceremony the box does not use. The provider page keeps its one Continue click: TAP starts external logins on POST only (SOCIALACCOUNT_LOGIN_ON_GET=False), which guards against login CSRF.",
       "type": "string",
-      "pattern": "^/[A-Za-z0-9/_.-]*/$"
+      "pattern": "^/([A-Za-z0-9_.-]+/)+$"
     }
   },
   "allOf": [

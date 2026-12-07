@@ -119,6 +119,11 @@ def test_postgres_limits_are_required_with_no_default(field):
 def test_login_url_is_required_and_a_path():
     assert _check(lambda d: d.pop("login_url")), "a declaration without login_url must be refused"
     assert _check(lambda d: d.__setitem__("login_url", "https://evil.example/")), "a full URL is refused"
+    # Scheme-relative: a browser reads "//evil.example/" as another host (AI review of tap PR 1819).
+    assert _check(lambda d: d.__setitem__("login_url", "//evil.example/")), "a scheme-relative URL is refused"
+    assert _check(lambda d: d.__setitem__("login_url", "/a//b/")), "an empty segment is refused"
+    assert _check(lambda d: d.__setitem__("login_url", "/")), "the root would loop the login wall onto itself"
+    assert not _check(lambda d: d.__setitem__("login_url", "/auth/passkey/login/"))
 
 
 
