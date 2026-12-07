@@ -155,3 +155,11 @@ def test_the_readiness_probe_host_is_allowed():
     assert "127.0.0.1" in hosts and hosts[0] != "127.0.0.1"
     assert not any(":" in p for p in web.get("ports", [])), "gunicorn's port must stay unpublished"
 
+
+
+def test_every_manage_py_exec_in_web_uses_the_venv_python():
+    """The image's `python` is the system Python without Django (x1, 2026-12-06)."""
+    text = (ROOT / "playbook/roles/stack/tasks/main.yml").read_text()
+    assert "web, python," not in text and "web python manage.py" not in text and "\n       python, manage.py" not in text
+    assert text.count("tap_web_python") >= 5
+    assert GROUP_VARS["tap_web_python"] == "/app/.venv/bin/python"

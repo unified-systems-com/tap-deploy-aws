@@ -84,14 +84,14 @@
   ansible.builtin.command:
     argv:
       [docker, compose, -f, "{{ tap_runtime_dir }}/compose.yml", exec, -T, web,
-       python, manage.py, boot, --profile, "{{ tap_record_id }}", --collections, defer]
+       "{{ tap_web_python }}", manage.py, boot, --profile, "{{ tap_record_id }}", --collections, defer]
   changed_when: true
   when: tap_staged_queue_available
 
 - name: Wait for TAP to report ready (the start's health gate)
   ansible.builtin.shell: |
     set -o pipefail
-    until docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web python manage.py health --set readiness --json >/dev/null; do
+    until docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py health --set readiness --json >/dev/null; do
       [ "$(date +%s)" -lt {{ tap_gate_deadline }} ] || { echo "health gate not passed within {{ tap_health_gate_seconds }} s"; exit 1; }
       sleep 10
     done
@@ -101,7 +101,7 @@
 
 - name: Fire stage 3 (scheduler and default worker)
   ansible.builtin.command:
-    argv: [docker, compose, -f, "{{ tap_runtime_dir }}/compose.yml", exec, -T, web, python, manage.py, queue_stage, fire]
+    argv: [docker, compose, -f, "{{ tap_runtime_dir }}/compose.yml", exec, -T, web, "{{ tap_web_python }}", manage.py, queue_stage, fire]
   changed_when: true
   when: tap_staged_queue_available
 
@@ -109,7 +109,7 @@
 # as running. PENDING tap#1475 (phase 4): the rollback to the previous release.
 - name: Confirm stage 3 is registered and heartbeating, within the same gate budget
   ansible.builtin.shell: |
-    until docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web python manage.py queue_stage confirm; do
+    until docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py queue_stage confirm; do
       [ "$(date +%s)" -lt {{ tap_gate_deadline }} ] || { echo "stage 3 not confirmed within the {{ tap_health_gate_seconds }} s gate"; exit 1; }
       sleep 5
     done
@@ -122,7 +122,7 @@
   ansible.builtin.command:
     argv:
       [docker, compose, -f, "{{ tap_runtime_dir }}/compose.yml", exec, -T, web,
-       python, manage.py, boot, --profile, "{{ tap_record_id }}", --collections, only]
+       "{{ tap_web_python }}", manage.py, boot, --profile, "{{ tap_record_id }}", --collections, only]
   changed_when: true
   when: tap_staged_queue_available
 

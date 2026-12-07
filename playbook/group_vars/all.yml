@@ -15,6 +15,9 @@ tap_ansible_venv: /opt/tap-deploy/ansible
 
 # The web image runs as uid 65532 with group 0 (Dockerfile: `USER nonroot`, group-writable paths).
 tap_web_uid: 65532
+# TAP's interpreter inside web: the image's `python` is the system Python, which has no Django (x1,
+# 2026-12-06: "Couldn't import Django"). Every `exec web` of manage.py uses this.
+tap_web_python: /app/.venv/bin/python
 tap_web_gid: 0
 
 # Docker Compose plugin (req-tap-aws-runtime-6): one pinned release, checked against its published checksum.
