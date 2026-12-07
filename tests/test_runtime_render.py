@@ -169,3 +169,11 @@ def test_web_sends_visitors_to_the_declared_login_page():
     web = _render()["services"]["web"]["environment"]
     assert web["TAP_LOGIN_URL"] == DECL["login_url"] == "/auth/oidc/okta/login/"
 
+
+def test_every_stack_start_fires_and_confirms_stage_3():
+    """A reboot must bring the scheduler and default workers back without a play (x1, 2026-12-07)."""
+    unit = (ROOT / "playbook/roles/stack/templates/tap-stack.service.j2").read_text()
+    post = [line for line in unit.splitlines() if line.startswith("ExecStartPost=")]
+    assert any("queue_stage fire" in line for line in post)
+    assert any("queue_stage confirm" in line for line in post)
+
