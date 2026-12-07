@@ -1,0 +1,13 @@
+# Managed by tap-deploy-aws. The TAP data volume, by filesystem label (req-tap-aws-data-volume).
+[Unit]
+Description=TAP data volume
+Before=tap-stack.service
+
+[Mount]
+What=/dev/disk/by-label/{{ tap_data_label }}
+Where={{ tap_data_mount }}
+Type=xfs
+Options=defaults,nodev,nosuid
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+# TAP's code on a phase 1 staging box (req-tap-aws-runtime-10, req-tap-aws-app-update-15/-16).
+#
+# Two phases. `check` (this file's first include) runs before any state changes: it verifies that the
+# remote's peeled core tag still names the pinned commit (refusing otherwise, naming both), clones on
+# first boot, fetches, and looks for local work. `move` runs at the moment the checkout moves: on an
+# update that is after downtime has begun, and it looks for local work AGAIN; if work appeared since
+# the first check it stops there, brings the stack back on the commit it ran, and reports it.
+#
+# On first boot (tap_checkout_move_now) both run here. An update play runs `check` here and includes
+# `move` itself once the stack is stopped (playbook/update-tap.yml).
+- name: Check the pinned release and look for local work (before any state changes)
+  ansible.builtin.include_tasks: check.yml
+
+- name: Move the checkout now (first boot, when nothing is running yet)
+  ansible.builtin.include_tasks: move.yml
+  when: tap_checkout_move_now | default(false) | bool

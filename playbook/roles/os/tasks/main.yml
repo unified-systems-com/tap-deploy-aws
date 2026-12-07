@@ -1,0 +1,46 @@
+# The one OS-specific role (req-tap-aws-host-config-3): every task that differs between AL2023 and
+# AL2027 lives here, keyed by the declared os.release, which must match the running host.
+- name: Refuse a host whose release differs from the declaration
+  ansible.builtin.assert:
+    that:
+      - (decl.os.release == 'al2023' and ansible_distribution_major_version == '2023') or
+        (decl.os.release == 'al2027' and ansible_distribution_major_version == '2027')
+    fail_msg: "Declared os.release={{ decl.os.release }} but the host is Amazon Linux {{ ansible_distribution_major_version }}."
+
+- name: Load this release's package names
+  ansible.builtin.include_vars:
+    file: "{{ decl.os.release }}.yml"
+
+- name: Install the engine and the host packages the box needs (req-tap-aws-shape)
+  ansible.builtin.dnf:
+    name: "{{ os_packages }}"
+    state: present
+
+- name: Install the SSM agent and EC2 Instance Connect where the ssm channel is declared
+  ansible.builtin.dnf:
+    name: "{{ os_ssm_packages }}"
+    state: present
+  when: "'ssm' in decl.access.channels"
+
+- name: Run the engine
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Run the SSM agent
+  ansible.builtin.systemd_service:
+    name: amazon-ssm-agent
+    enabled: true
+    state: started
+  when: "'ssm' in decl.access.channels"
+
+# PENDING req-tap-aws-fips (phase 5): host FIPS mode. The first pass does not switch the host kernel
+# into FIPS mode; with fips declared, the ALB terminates TLS under its FIPS policy and the edge and
+# app images run their pinned FIPS provider. AL2027 has no validated FIPS modules yet.
+- name: Say plainly that host FIPS mode is not configured by this release
+  ansible.builtin.debug:
+    msg: "fips={{ decl.fips }}: host kernel FIPS mode is not configured by this release (req-tap-aws-fips, phase 5)."
+  when: decl.fips | bool
+
+# PENDING req-tap-aws-os-update (phase 4): the release-version lock and the patch window.

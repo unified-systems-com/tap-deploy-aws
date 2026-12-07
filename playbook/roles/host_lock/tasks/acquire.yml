@@ -1,0 +1,26 @@
+# One play at a time on the host (req-tap-aws-host-config-4). The lock file is on the root
+# filesystem, outside every mount a play manages. A transient systemd unit holds flock for the whole
+# play (Ansible runs each task as a separate process, so no task can hold it alone); this task waits
+# until the holder for THIS run owns the lock. It waits as long as another run holds it: there is no
+# timeout. A holder left by a run that died stays until its unit is stopped or the host reboots
+# (/run is a tmpfs); PENDING tap#1475 (phase 4) the journal tells the next play which run died.
+- name: Start this run's lock holder
+  ansible.builtin.command:
+    argv:
+      - systemd-run
+      - "--unit=tap-deploy-lock-{{ tap_run_id | regex_replace('[^A-Za-z0-9-]', '-') }}"
+      - --property=Type=exec
+      - --collect
+      - flock
+      - "{{ tap_lock_file }}"
+      - sh
+      - -c
+      - 'echo "$1" > /run/tap-deploy.holder && exec sleep infinity'
+      - holder
+      - "{{ tap_run_id }}"
+  changed_when: true
+
+- name: Wait until this run holds the lock
+  ansible.builtin.shell: |
+    until [ "$(cat /run/tap-deploy.holder 2>/dev/null)" = "{{ tap_run_id }}" ]; do sleep 2; done
+  changed_when: false

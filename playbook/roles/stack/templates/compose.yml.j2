@@ -1,0 +1,172 @@
+# Managed by tap-deploy-aws: the box's production runtime definition (req-tap-aws-runtime). Rendered
+# from the last-applied declaration by every play; never edited on the box.
+# Differs from the reference compose (rampart-20x-playground-tap deploy/compose.yml) only in the ways
+# the spec's table names: random bootstrap password, production profile, state on the data volume,
+# gunicorn behind the edge, Postgres unpublished, restart on failure under one systemd unit,
+# read-only root on the app containers, and the shipped tap-db configuration with only its declared
+# connection and lock limits set.
+name: tap
+services:
+  db:
+    image: {{ decl.release.images.db }}
+    pull_policy: never
+    restart: on-failure
+    # The declared server settings (declaration.postgres; George, 2026-12-06), both required with no default.
+    # The schema for a record's whole plugin set is built in one transaction that locks every table, index
+    # and sequence it creates; Postgres's default of 64 locks per transaction ran out of shared memory on
+    # the x1 record's 15 plugins (v0.6.9 test boot). Nothing else in tap-db's shipped configuration changes.
+    command:
+      - postgres
+      - -c
+      - max_connections={{ decl.postgres.max_connections | int }}
+      - -c
+      - max_locks_per_transaction={{ decl.postgres.max_locks_per_transaction | int }}
+    env_file: [{{ tap_data_mount }}/box/bootstrap-db.env]
+    environment:
+      POSTGRES_DB: tap
+      POSTGRES_USER: tap
+    volumes:
+      - {{ tap_data_mount }}/postgres:/var/lib/postgresql/data
+    networks:
+      default:
+        ipv4_address: {{ tap_app_plan.fixed.db }}   # pinned (Q87, tools/address_plan.py)
+    # From the reference compose, unchanged.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tap -d tap"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  web:
+    image: {{ decl.release.images.web }}
+    pull_policy: never
+    restart: on-failure
+    labels:
+      tap.role: app          # plays act on this label, never on the service name (req-tap-aws-runtime-7)
+    networks:
+      default:
+        ipv4_address: {{ tap_app_plan.fixed.web }}   # pinned (Q87, tools/address_plan.py)
+    depends_on:
+      db:
+        condition: service_healthy
+    # Phase 1 staging (aws-box Q96d, req-tap-aws-runtime-9): web runs TAP's code from the checkout on
+    # the data volume, with the development stack's entrypoint (from that checkout), so its root is NOT
+    # read-only: it writes to the checkout, the venv and the uv cache. The image (by digest) supplies
+    # the runtime: interpreter, FIPS provider, system libraries and the wheel seed.
+    # The image's own user is nonroot with gid 65532, but the box's ownership model gives the app
+    # containers group 0: the data directories are {{ tap_web_uid }}:{{ tap_web_gid }} 0770 and the checkout is
+    # group-0 writable. Without this, web could not even run its entrypoint (x1, 2026-12-06: Permission denied).
+    user: "{{ tap_web_uid }}:{{ tap_web_gid }}"
+    entrypoint: ["/app/docker/entrypoint.sh"]
+    env_file: [{{ tap_data_mount }}/box/bootstrap-db.env]
+    environment:
+      TAP_INSTALLATION_DIR: /var/lib/tap/installation
+      # web reaches the database by the service name `db` (in DATABASE_URL), on purpose: with db's
+      # address pinned, Docker's DNS always answers with that address, and Postgres clients resolve
+      # per connection, so the name can never go stale (Q87).
+      TAP_FIRST_ADMIN_LINK: none          # req-tap-bake-initializer-10: the first admin comes from the IdP
+      TAP_SERVE_PROFILE: production
+      # The declared login page (declaration.login_url): an IdP-only box sends visitors to its provider, not
+      # to TAP's passkey page (x1, 2026-12-06). It also sets where logout lands.
+      TAP_LOGIN_URL: "{{ decl.login_url }}"
+      DEBUG: "false"
+      TAP_BOOT_PROFILE: {{ tap_record_id }}
+      TAP_BASE_URL: https://{{ decl.hostname }}
+      TAP_PASSKEY_ORIGIN: https://{{ decl.hostname }}
+      CSRF_TRUSTED_ORIGINS: https://{{ decl.hostname }}
+      # 127.0.0.1 is the health probe's own request (TAP_HEALTH_SELF_URL defaults to http://127.0.0.1:8000):
+      # without it Django answered the readiness probe with 400 and web never turned healthy (x1,
+      # 2026-12-06). Nothing outside the container can send that Host: gunicorn's port is not
+      # published, and tap-nginx's catch-all server closes any connection whose Host is not the hostname
+      # (checked on x1: 127.0.0.1, localhost and a foreign name all got 444).
+      ALLOWED_HOSTS: {{ decl.hostname }},127.0.0.1
+      TAP_SECRETS_ROOT: /run/tap-secrets
+      TAP_FILES_ROOT: /var/lib/tap/files
+      TAP_PLUGIN_DATA_ROOT: /var/lib/tap/plugin-data
+      # The host fires stage 3 after the health gate (req-tap-aws-runtime-8; tap#1488). Required, no default.
+      TAP_QUEUE_STAGE3_TRIGGER: host
+      # The bootstrap secret source (req-tap-aws-secrets, aws-box Q96d): the entrypoint word-splits this
+      # into `uv pip install --python /app/.venv ...` ahead of pre-boot, so the pinned wheel and its
+      # closure install hash-checked into the venv volume; a differing hash fails the start.
+      # --no-config: TAP's /app/pyproject.toml declares uv constraint-dependencies, which uv applies from
+      # the working directory and which fail --require-hashes; the lock alone decides (x1, 2026-12-06).
+      TAP_SECRET_SOURCE_DISTS: "--no-config --require-hashes -r {{ tap_secret_source_mount }}/requirements.txt"
+      # The trusted proxy (tap#503, req-tap-aws-tls-6): one declaration, read by gunicorn and Django.
+      # Only the edge's pinned address may tell TAP a request arrived over HTTPS; tap-nginx always
+      # sets X-Forwarded-Proto https.
+      TAP_SECURE_PROXY_SSL_HEADER: "HTTP_X_FORWARDED_PROTO,https"
+      TAP_TRUSTED_PROXY_IPS: "{{ tap_app_plan.fixed.nginx }}/32"
+      # The app secrets role, through the host's container-credentials service (tap#1499): the SDKs'
+      # standard container provider. 169.254.170.2:80 is DNATed on the app bridge to the service.
+      AWS_CONTAINER_CREDENTIALS_FULL_URI: http://169.254.170.2{{ tap_creds_path }}
+      AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE: /run/tap-creds/token
+      # The secret source's boto3 client takes the ambient region, and containers get no instance
+      # metadata (IMDS hop limit 1), so the region is stated. botocore reads AWS_DEFAULT_REGION.
+      AWS_DEFAULT_REGION: {{ tap_box_region }}
+    volumes:
+      # The checkout first: the mounts below sit inside it or beside it.
+      - {{ tap_src_dir }}:/app
+      # The development stack's writable venv and uv cache, image-stamped: the entrypoint empties and
+      # re-seeds both when the image digest changes (req-tap-aws-runtime-11).
+      - venv:/app/.venv
+      - uv_cache:/home/nonroot/.cache/uv
+      - {{ tap_container_share }}/secret-source:{{ tap_secret_source_mount }}:ro
+      - {{ tap_data_mount }}/installation:/var/lib/tap/installation
+      - {{ tap_data_mount }}/files:/var/lib/tap/files
+      - {{ tap_data_mount }}/plugin-data:/var/lib/tap/plugin-data
+      - {{ tap_data_mount }}/logs:/app/logs
+      - {{ tap_data_mount }}/box/boot/{{ tap_record_id }}.boot.json:/app/boot/{{ tap_record_id }}.boot.json:ro
+      - {{ tap_creds_dir }}:/run/tap-creds:ro     # the per-start bearer token (not an AWS credential)
+      # Pointer envelopes only, regenerated by the unit at every start into a host tmpfs (tap#1498).
+      - {{ tap_secret_pointers_dir }}:/run/tap-secrets:ro
+    # As the development compose has them.
+    tmpfs:
+      - /run/tap-gunicorn:size=4m,mode=1777
+      - /run/tap-queue:size=64k,mode=1777     # the stage lever (tap#1488)
+
+  nginx:
+    # The TLS edge (req-tap-aws-tls-edge; image from tap PR 1637). It runs as uid 101, writes only
+    # its tls/ directory and its /run tmpfs, and answers the ALB health path itself.
+    image: {{ decl.release.images.nginx }}
+    pull_policy: never
+    restart: on-failure
+    depends_on: [web]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Deliberately unbounded per aws-box Q90 (2026-12-04): no size= on this tmpfs and no logging
+    # options (Docker's default json-file, unbounded). Presumed safety limits have broken things
+    # elsewhere; measured bounds are tracked in tap#1648.
+    tmpfs:
+      - /run/tap-nginx:uid={{ tap_nginx_uid }},gid={{ tap_nginx_gid }},mode=0700,noexec,nosuid
+    networks:
+      default:
+        ipv4_address: {{ tap_app_plan.fixed.nginx }}   # pinned (Q87, tools/address_plan.py)
+    ports:
+      - "443:8443"   # 8080 is not published: behind the ALB it is unused
+    environment:
+      TAP_NGINX_SERVER_NAME: "{{ decl.hostname }}"
+      # The upstream by address: web's pinned address and gunicorn's port (Q87).
+      TAP_NGINX_UPSTREAM: "{{ tap_app_plan.fixed.web }}:8000"
+      # Whose X-Forwarded-For nginx believes: the ALB's subnets (from Terraform, through box facts).
+      TAP_NGINX_TRUSTED_PROXY_CIDRS: "{{ tap_alb_subnet_cidrs | join(',') }}"
+      # Approved values (Q86a, Q89b); the timeout chain is explained in group_vars:
+      # gunicorn 60s < upstream read 65s < ALB idle 70s < keepalive 75s.
+{% for name, value in tap_nginx_settings | dictsort %}
+      {{ name }}: "{{ value }}"
+{% endfor %}
+    volumes:
+      - {{ tap_data_mount }}/tls:/var/lib/tap-nginx/tls
+
+# Every service joins the app network the creds_endpoint role pre-created from the declared subnet,
+# with its fixed bridge name (tap#1499). No container uses host networking (req-tap-aws-imds-4).
+networks:
+  default:
+    name: {{ tap_app_network_name }}
+    external: true
+
+# Phase 1 staging (req-tap-aws-runtime-9): the only named volumes. They live on the root volume and
+# hold nothing of value: the image, the checkout and the record rebuild them at the next start.
+volumes:
+  venv: {}
+  uv_cache: {}

@@ -1,0 +1,56 @@
+# The Docker Compose plugin (req-tap-aws-runtime-6): one pinned release, checked against its
+# published checksum; not packaged in the Amazon Linux repositories.
+- name: Create the engine's CLI plugin directory
+  ansible.builtin.file:
+    path: /usr/libexec/docker/cli-plugins
+    state: directory
+    mode: "0755"
+
+- name: Install the pinned Compose plugin, checked against its published checksum
+  ansible.builtin.get_url:
+    url: "https://github.com/docker/compose/releases/download/{{ compose_version }}/docker-compose-linux-{{ ansible_architecture }}"
+    dest: /usr/libexec/docker/cli-plugins/docker-compose
+    checksum: "sha256:{{ compose_sha256[ansible_architecture] }}"
+    mode: "0755"
+    owner: root
+    group: root
+
+# First boot step 3: pull the release's images by digest. Everything later that runs the app image
+# (the credentials probe, the record fetch, the stack) needs them.
+- name: Pull the release's images by digest (the only network pull; Compose never pulls)
+  ansible.builtin.command:
+    argv: [docker, pull, "{{ item }}"]
+  loop:
+    - "{{ decl.release.images.db }}"
+    - "{{ decl.release.images.web }}"
+    - "{{ decl.release.images.nginx }}"
+  register: tap_pull
+  changed_when: "'Downloaded newer image' in tap_pull.stdout"
+
+# The deploy checkout is root 0700, so a container (uid {{ tap_web_uid }}) cannot read a file mounted from
+# it (x1, 2026-12-06: "can't open /usr/local/bin/tap-stage0-fetch: Permission denied"). The few files
+# containers read are published here, root-owned and world-readable; nothing secret is among them.
+- name: Create the container share
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ tap_container_share }}"
+    - "{{ tap_container_share }}/tools"
+    - "{{ tap_container_share }}/secret-source"
+
+- name: Publish the files containers read from the deploy checkout
+  ansible.builtin.copy:
+    src: "{{ tap_deploy_src }}/{{ item.src }}"
+    dest: "{{ tap_container_share }}/{{ item.dest }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { src: tools/stage0_fetch.sh, dest: tools/stage0_fetch.sh, mode: "0755" }
+    - { src: tools/record_check.py, dest: tools/record_check.py, mode: "0644" }
+    - { src: release/secret-source/requirements.txt, dest: secret-source/requirements.txt, mode: "0644" }

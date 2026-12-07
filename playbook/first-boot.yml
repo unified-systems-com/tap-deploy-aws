@@ -1,0 +1,60 @@
+# First boot, run locally by user-data at the pinned deploy commit (req-tap-aws-first-boot).
+# Order is the spec's; each step is recorded in the update journal.
+# PENDING tap#1475 (phase 4): the update journal itself. Steps log to tap_deploy_state until then.
+- name: TAP box first boot
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    tap_run_id: "first-boot-{{ tap_deploy_commit[:12] }}"
+  pre_tasks:
+    - name: Take the host execution lock before any other task (req-tap-aws-host-config-4)
+      ansible.builtin.include_role:
+        name: host_lock
+        tasks_from: acquire
+  tasks:
+    # Everything after the lock runs inside one block, so the lock is released however the run ends: a
+    # failed run used to leave its holder alive and every later run waiting on it forever (x1, 2026-12-06).
+    - name: First boot, under the host execution lock
+      block:
+        - name: Role declaration  # 1. validate; undeclared or invalid stops here
+          ansible.builtin.include_role:
+            name: declaration
+          vars:
+            tap_declaration_source: "{{ tap_incoming_declaration }}"
+        - name: Role data_volume  # 2. format only when blank; refuse a foreign filesystem
+          ansible.builtin.include_role:
+            name: data_volume
+        - name: Role checkout  # 2. phase 1 staging: tap at the pinned core commit, on the data volume
+          ansible.builtin.include_role:
+            name: checkout
+          vars:
+            tap_checkout_move_now: true
+        - name: Role os  # 3. engine, agents, packages (the one OS-specific role)
+          ansible.builtin.include_role:
+            name: os
+        - name: Role compose  # 3. pinned Compose plugin
+          ansible.builtin.include_role:
+            name: compose
+        - name: Role secrets_source  # 3. aws-secrets-source, pinned and hash-locked (started by the entrypoint hook; checked here)
+          ansible.builtin.include_role:
+            name: secrets_source
+        - name: Role sshd_local  # 3. localhost-only sshd for the ssm channel
+          ansible.builtin.include_role:
+            name: sshd_local
+        - name: Role creds_endpoint  # 4. scoped container credentials before the fetch (tap#1499)
+          ansible.builtin.include_role:
+            name: creds_endpoint
+        - name: Role boot_record  # 5. fetch, verify, keep; pointer envelopes (tap#1512, tap#1498)
+          ansible.builtin.include_role:
+            name: boot_record
+        - name: Role stack  # 6-9. bootstrap password, compose, systemd, start, gate
+          ansible.builtin.include_role:
+            name: stack
+          vars:
+            tap_first_boot: true
+      always:
+        - name: Release the host execution lock
+          ansible.builtin.include_role:
+            name: host_lock
+            tasks_from: release

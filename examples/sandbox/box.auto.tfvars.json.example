@@ -1,0 +1,149 @@
+{
+  "region": "us-gov-west-1",
+  "declaration": {
+    "release": {
+      "core_tag": "v0.6.9",
+      "core_commit": "cc76d46d22c293db2522ed776f83d10015619c0c",
+      "images": {
+        "web": "ghcr.io/unified-systems-com/tap-web@sha256:ef28bd304feedcf06e653c329e0b0d2542fd60f7fd995dc125e2d9a6d897e469",
+        "db": "ghcr.io/unified-systems-com/tap-db@sha256:2660e9ce7e67f9b41f92077e0acd19d903ec7ef8ca5d07eecf829089be5f5ea1",
+        "nginx": "ghcr.io/unified-systems-com/tap-nginx@sha256:269ea75278521f5c674c5c57f05c0f22e55b19f0e6d71ebf40dad9975a58b4b7"
+      }
+    },
+    "os": {
+      "release": "al2027",
+      "architecture": "arm64"
+    },
+    "image_registry": {
+      "host": "ghcr.io",
+      "credential": null
+    },
+    "boot_record": {
+      "repo_url": "https://github.com/unified-systems-com/tap-sandbox-boot",
+      "path": "x1.boot.json",
+      "commit": "0000000000000000000000000000000000000000",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "credential": "tap-ami-x1/boot-repo-token"
+    },
+    "secrets": {
+      "prefix": "tap-ami-x1/",
+      "entries": [
+        "boot-repo-token",
+        "okta-client-secret",
+        "secret-key"
+      ]
+    },
+    "access": {
+      "channels": [
+        "ssm"
+      ],
+      "break_glass": null
+    },
+    "hostname": "x1.tap-ami.git-serious.com",
+    "tls": {
+      "mode": "external-terminator",
+      "terminator": "terraform-alb",
+      "backend": "tls-self-issued",
+      "certificate": {
+        "existing_arn": null,
+        "request": true
+      }
+    },
+    "backup": {
+      "dump": {
+        "cadence": "daily",
+        "keep": 7
+      },
+      "snapshots": {
+        "cadence": "daily",
+        "retention_days": 35,
+        "vault_lock": "governance",
+        "cross_account_copy": null
+      }
+    },
+    "kms": {
+      "mode": "aws-managed",
+      "key_arn": null
+    },
+    "imds": {
+      "containers": "denied"
+    },
+    "fips": true,
+    "updates": {
+      "patch_window": "sun 06:00Z",
+      "reboot_policy": "in-window",
+      "live_patching": false
+    },
+    "app_network": {
+      "subnet": "172.30.255.0/28"
+    },
+    "postgres": {
+      "max_connections": 150,
+      "max_locks_per_transaction": 512
+    },
+    "login_url": "/auth/oidc/okta/login/"
+  },
+  "box": {
+    "name_prefix": "tap-ami-x1",
+    "tags": {
+      "session": "aws-box",
+      "tap-ami": "x1"
+    },
+    "instance_type": "t4g.medium",
+    "root_volume": {
+      "size_gib": 20,
+      "type": "gp3"
+    },
+    "data_volume": {
+      "size_gib": 20,
+      "type": "gp3",
+      "iops": 3000,
+      "throughput": 125
+    },
+    "plugin_data_volume": {
+      "size_gib": 25,
+      "type": "gp3",
+      "iops": 3000,
+      "throughput": 125
+    },
+    "network": {
+      "vpc_id": "vpc-0123456789abcdef0",
+      "box_subnet_id": "subnet-0123456789abcdef0",
+      "alb_subnet_ids": [
+        "subnet-0123456789abcdef0",
+        "subnet-0fedcba9876543210"
+      ],
+      "alb_client_cidrs": [
+        "10.0.0.0/16"
+      ]
+    },
+    "private_zone": {
+      "create": true,
+      "existing_zone_id": null
+    },
+    "idp_provider_ids": [
+      "okta"
+    ],
+    "session_log_retention_days": 90,
+    "deploy_repo_url": "https://github.com/unified-systems-com/tap-deploy-aws",
+    "deploy_commit": "0000000000000000000000000000000000000000",
+    "_sizing_note": "instance_type, root_volume.size_gib and data_volume size/iops/throughput are required launch settings with no default (req-tap-aws-sizing). Sandbox values ruled 2026-12-03 (Q75): t4g.medium (arm64; tap-web and tap-db publish arm64), 20 GiB gp3 root, 20 GiB gp3 data at the included 3000 IOPS / 125 MB/s. plugin_data_volume is required too (aws-box ruling 2026-12-06); sandbox uses 25 GiB gp3 (George, 2026-12-06), above vuln_mosaic's declared 12 GiB; raise it when the installed plugins need more.",
+    "secret_recovery_window_days": 7,
+    "secret_writes": {
+      "secret-key": {
+        "source": "generate",
+        "version": 1,
+        "field": "secret_key",
+        "length": 64
+      },
+      "okta-client-secret": {
+        "source": "input",
+        "version": 1
+      },
+      "boot-repo-token": {
+        "source": "input",
+        "version": 1
+      }
+    }
+  }
+}

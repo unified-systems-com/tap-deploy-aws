@@ -1,0 +1,47 @@
+# Managed by tap-deploy-aws: the only way the TAP stack starts (req-tap-aws-runtime).
+[Unit]
+Description=TAP stack
+Requires=docker.service var-lib-tap.mount {{ tap_plugin_data_unit }}
+After=docker.service var-lib-tap.mount {{ tap_plugin_data_unit }} network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Refuse to start when the data volume is not a separate mount, the last-applied declaration is
+# invalid, or the kept record no longer matches its declared digest (req-tap-aws-shape-4,
+# -data-volume-1, -boot-record-2).
+ExecStartPre=/usr/bin/findmnt --mountpoint {{ tap_data_mount }}
+ExecStartPre=/usr/bin/findmnt --mountpoint {{ tap_data_mount }}/plugin-data
+ExecStartPre={{ tap_ansible_venv }}/bin/python {{ tap_deploy_src }}/tools/validate_declaration.py {{ tap_deploy_src }}/schema/declaration.schema.json {{ tap_data_mount }}/box/declaration.json
+ExecStartPre=/usr/bin/docker run --rm --network=none -e PYTHONPATH=/app -v {{ tap_data_mount }}/box/boot:/r:ro -v {{ tap_container_share }}/tools:/t:ro --entrypoint python {{ decl.release.images.web }} /t/record_check.py /r/{{ tap_record_id }}.boot.json {{ decl.boot_record.sha256 }}
+{% if tap_secret_pointers_available %}
+# Regenerate the pointer envelopes at every start; never kept on the data volume (req-tap-aws-secrets).
+# The pointer directory is emptied in place, never removed: a running web container bind-mounts it, and
+# removing and recreating it left that container looking at the deleted directory, so web's health check
+# found no secrets ("no secret file found for tap.installation:secret_key", x1, 2026-12-06).
+ExecStartPre=/usr/bin/install -d -m 0750 -o {{ tap_web_uid }} -g {{ tap_web_gid }} {{ tap_secret_pointers_dir }}
+ExecStartPre=/usr/bin/find {{ tap_secret_pointers_dir }} -mindepth 1 -delete
+ExecStartPre=/usr/bin/docker run --rm --network=none --user {{ tap_web_uid }}:{{ tap_web_gid }} -e TAP_SECRETS_ROOT=/run/tap-secrets -v {{ tap_secret_pointers_dir }}:/run/tap-secrets -v {{ tap_data_mount }}/box/boot:/r:ro --entrypoint python {{ decl.release.images.web }} -m tap.secret_pointers --record /r/{{ tap_record_id }}.boot.json --prefix {{ decl.secrets.prefix }}
+{% else %}
+# Pointer envelopes are switched off (tap_secret_pointers_available is false).
+{% endif %}
+ExecStart=/usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml up -d --wait
+{% if tap_staged_queue_available %}
+# Stage 3 on a start no play is driving (req-tap-aws-runtime-8): a reboot, or a manual restart. A x1 reboot
+# came back with no scheduler or default workers, "stage 3 not fired" (2026-12-07). When a play holds the
+# host lock, the play fires stage 3 itself after it boots the record and passes the health gate, so the
+# unit leaves it alone and keeps the staged order (code review, 2026-12-07). `up --wait` has already
+# waited for web's readiness check. The confirm loop is bounded by the same health-gate budget the plays
+# use (tap_health_gate_seconds); past it the start fails and systemd reports the unit failed. `$$` and
+# `%%` are systemd's escapes for the shell's `$` and `%`.
+ExecStartPost=/bin/sh -c 'flock -n {{ tap_lock_file }} true || exit 0; \
+  /usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py queue_stage fire || exit 1; \
+  end=$$(( $$(date +%%s) + {{ tap_health_gate_seconds }} )); \
+  until /usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py queue_stage confirm; do \
+    [ "$$(date +%%s)" -lt "$$end" ] || { echo "stage 3 not confirmed within {{ tap_health_gate_seconds }} s"; exit 1; }; sleep 5; done'
+{% endif %}
+ExecStop=/usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml down
+
+[Install]
+WantedBy=multi-user.target

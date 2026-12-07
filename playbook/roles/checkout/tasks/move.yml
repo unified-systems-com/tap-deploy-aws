@@ -1,0 +1,50 @@
+# The moment the checkout moves (req-tap-aws-app-update-15/-16). On an update the stack is already
+# stopped, so the local-work check runs AGAIN here: work may have appeared since the first check. If
+# it has, stop: start the stack again on the commit it ran, with the work untouched, and report it.
+# A plain checkout of a clean tree; git itself refuses if anything would be overwritten. Never a
+# reset, stash, clean or forced checkout.
+- name: Look for local work again, now that downtime has begun
+  ansible.builtin.include_tasks: local_work.yml
+  when: tap_checkout_moves | bool and not (tap_checkout_fresh | bool)
+
+- name: Bring the stack back on the commit it ran when work appeared since the first check
+  ansible.builtin.command:
+    argv: "{{ tap_stack_start_argv }}"
+  changed_when: true
+  when: >-
+    tap_checkout_moves | bool and not (tap_checkout_fresh | bool) and tap_local_work_found | bool
+    and tap_checkout_restart_on_refusal | default(false) | bool
+
+- name: Stop when work appeared between the first check and the move
+  ansible.builtin.fail:
+    msg: |-
+      Local work appeared in {{ tap_src_dir }} after the first check, while the update was stopping the stack. The
+      checkout was NOT moved to {{ decl.release.core_tag }}; the stack was started again on {{ tap_checkout_from }} with the
+      work untouched. Commit, push, move or drop it yourself, then run the update again.
+      {{ tap_local_work_report }}
+  when: tap_checkout_moves | bool and not (tap_checkout_fresh | bool) and tap_local_work_found | bool
+
+- name: Move the checkout to the pinned commit (clean tree only; never forced)
+  ansible.builtin.command:
+    argv: [git, -C, "{{ tap_src_dir }}", -c, advice.detachedHead=false, checkout, --detach, "{{ decl.release.core_commit }}"]
+  when: tap_checkout_moves | bool
+  changed_when: true
+
+- name: Prove HEAD is the pinned commit (req-tap-aws-runtime-10)
+  ansible.builtin.command:
+    argv: [git, -C, "{{ tap_src_dir }}", rev-parse, HEAD]
+  register: tap_head_after
+  changed_when: false
+  failed_when: (tap_head_after.stdout | trim) != decl.release.core_commit
+
+# The app containers run as uid 65532 with group 0 (the image's nonroot user); they write to the
+# checkout as group 0. People on the box work in it as root.
+- name: Let the app containers' group write the checkout
+  ansible.builtin.command:
+    argv: [chmod, -R, "g+rwX", "{{ tap_src_dir }}"]
+  when: tap_checkout_moves | bool
+  changed_when: true
+
+- name: Remember the commit the box runs
+  ansible.builtin.set_fact:
+    tap_running_core_commit: "{{ decl.release.core_commit }}"

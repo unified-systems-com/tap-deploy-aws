@@ -1,0 +1,137 @@
+# The production runtime (req-tap-aws-runtime) and first boot steps 6-9 (req-tap-aws-first-boot).
+- name: Refuse while the health gate's time is undeclared
+  ansible.builtin.fail:
+    msg: "tap_health_gate_seconds is not set in this deploy release; it is a limit the maintainer approves."
+  when: tap_health_gate_seconds is none
+
+- name: Refuse host networking under imds.containers denied (req-tap-aws-imds-4)
+  ansible.builtin.assert:
+    that: "'network_mode: host' not in lookup('ansible.builtin.template', 'compose.yml.j2')"
+    fail_msg: "The runtime definition puts a container on host networking; refused under imds.containers=denied."
+  when: decl.imds.containers == 'denied'
+
+- name: Create the runtime directory
+  ansible.builtin.file:
+    path: "{{ tap_runtime_dir }}"
+    state: directory
+    mode: "0700"
+
+# Step 6: the bootstrap database password, from the kernel's CSPRNG, in a root-only file on the data
+# volume. The initializer re-keys the database away from it on first activation.
+# PENDING sandbox check (req-tap-aws-first-boot-3): emptying the file after activation, once the
+# initializer is confirmed not to read DATABASE_URL's bootstrap value on later starts.
+- name: Generate the bootstrap database password once
+  ansible.builtin.shell: |
+    set -euo pipefail
+    f={{ tap_data_mount }}/box/bootstrap-db.env
+    [ -e "$f" ] && exit 0
+    umask 077
+    pw=$(head -c 32 /dev/urandom | base64 | tr -d '/+=\n')
+    printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgres://tap:%s@db:5432/tap\n' "$pw" "$pw" > "$f"
+    echo created
+  args:
+    executable: /bin/bash
+  register: tap_bootstrap_pw
+  changed_when: "'created' in tap_bootstrap_pw.stdout"
+  no_log: true
+
+- name: Refuse to render while a tap-nginx setting is unset
+  ansible.builtin.fail:
+    msg: >-
+      tap-nginx settings not set: {{ tap_nginx_settings | dict2items | selectattr('value', 'none')
+      | map(attribute='key') | join(', ') }}.
+  when: tap_nginx_settings | dict2items | selectattr('value', 'none') | list | length > 0
+
+- name: Render the runtime definition
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ tap_runtime_dir }}/compose.yml"
+    mode: "0600"
+  register: tap_compose
+
+- name: Install the stack's systemd unit (the only way the stack starts)
+  ansible.builtin.template:
+    src: tap-stack.service.j2
+    dest: /etc/systemd/system/tap-stack.service
+    mode: "0644"
+  register: tap_unit
+
+- name: Keep the validated declaration as the last applied copy, once the run has passed its checks (req-tap-aws-declaration-6)
+  ansible.builtin.copy:
+    content: "{{ decl | to_nice_json }}"
+    dest: "{{ tap_data_mount }}/box/declaration.json"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Start (or restart) the stack through its unit
+  ansible.builtin.systemd_service:
+    name: tap-stack.service
+    enabled: true
+    state: "{{ 'restarted' if (tap_compose is changed or tap_unit is changed or tap_pull is changed) else 'started' }}"
+    daemon_reload: true
+
+# The start's gate budget covers the health gate and stage 3's confirmation together
+# (req-tap-aws-runtime-8): one deadline, tap_health_gate_seconds from here.
+- name: Start the gate's clock
+  ansible.builtin.set_fact:
+    tap_gate_deadline: "{{ (lookup('ansible.builtin.pipe', 'date +%s') | int) + (tap_health_gate_seconds | int) }}"
+
+# Staged start, in order (Q76; tap#1488): 1. the container is at stage 2 (preflight worker
+# only); 2. boot with collections deferred; 3. health gate; 4. fire stage 3; 5. confirm it within the
+# gate budget; 6. fire the deferred collections; 7. only then record the release as running.
+- name: Boot the record with its collections deferred (stage 2 only; self-test preflight runs)
+  ansible.builtin.command:
+    argv:
+      [docker, compose, -f, "{{ tap_runtime_dir }}/compose.yml", exec, -T, web,
+       "{{ tap_web_python }}", manage.py, boot, --profile, "{{ tap_record_id }}", --collections, defer]
+  changed_when: true
+  when: tap_staged_queue_available
+
+- name: Wait for TAP to report ready (the start's health gate)
+  ansible.builtin.shell: |
+    set -o pipefail
+    until docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py health --set readiness --json >/dev/null; do
+      [ "$(date +%s)" -lt {{ tap_gate_deadline }} ] || { echo "health gate not passed within {{ tap_health_gate_seconds }} s"; exit 1; }
+      sleep 10
+    done
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Fire stage 3 (scheduler and default worker)
+  ansible.builtin.command:
+    argv: [docker, compose, -f, "{{ tap_runtime_dir }}/compose.yml", exec, -T, web, "{{ tap_web_python }}", manage.py, queue_stage, fire]
+  changed_when: true
+  when: tap_staged_queue_available
+
+# A stage 3 never confirmed within the budget is a failed gate: the play fails and records nothing
+# as running. PENDING tap#1475 (phase 4): the rollback to the previous release.
+- name: Confirm stage 3 is registered and heartbeating, within the same gate budget
+  ansible.builtin.shell: |
+    until docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py queue_stage confirm; do
+      [ "$(date +%s)" -lt {{ tap_gate_deadline }} ] || { echo "stage 3 not confirmed within the {{ tap_health_gate_seconds }} s gate"; exit 1; }
+      sleep 5
+    done
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when: tap_staged_queue_available
+
+- name: Fire the deferred collections
+  ansible.builtin.command:
+    argv:
+      [docker, compose, -f, "{{ tap_runtime_dir }}/compose.yml", exec, -T, web,
+       "{{ tap_web_python }}", manage.py, boot, --profile, "{{ tap_record_id }}", --collections, only]
+  changed_when: true
+  when: tap_staged_queue_available
+
+- name: Record the release as running (only after the gate, stage 3 and the collections)
+  ansible.builtin.copy:
+    dest: "{{ tap_data_mount }}/box/running-release.json"
+    content: >-
+      {{ {'core_tag': decl.release.core_tag, 'core_commit': tap_running_core_commit, 'images': decl.release.images,
+          'record': decl.boot_record, 'deploy_commit': tap_deploy_commit} | to_nice_json }}
+    owner: root
+    group: root
+    mode: "0600"

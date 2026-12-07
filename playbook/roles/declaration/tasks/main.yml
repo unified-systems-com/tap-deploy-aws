@@ -1,0 +1,27 @@
+# Validate the declaration (req-tap-aws-declaration-2): undeclared or invalid stops here, naming the
+# field. The validated copy becomes the last-applied declaration on the data volume (box/declaration.json)
+# once the data volume is mounted (data_volume role); the box never reaches back to git at start.
+- name: Validate the declaration against the shipped schema
+  ansible.builtin.command:
+    argv:
+      - "{{ tap_ansible_venv }}/bin/python"
+      - "{{ tap_deploy_src }}/tools/validate_declaration.py"
+      - "{{ tap_deploy_src }}/schema/declaration.schema.json"
+      - "{{ tap_declaration_source }}"
+  register: tap_declaration_check
+  changed_when: false
+  failed_when: false
+
+- name: Refuse an invalid declaration
+  ansible.builtin.fail:
+    msg: "The declaration is invalid; nothing was changed. {{ tap_declaration_check.stdout_lines | join('; ') }}"
+  when: tap_declaration_check.rc != 0
+
+- name: Load the declaration
+  ansible.builtin.slurp:
+    src: "{{ tap_declaration_source }}"
+  register: tap_declaration_raw
+
+- name: Expose the declaration to later roles
+  ansible.builtin.set_fact:
+    decl: "{{ tap_declaration_raw.content | b64decode | from_json }}"
