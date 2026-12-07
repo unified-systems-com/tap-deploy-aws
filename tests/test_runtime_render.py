@@ -163,3 +163,9 @@ def test_every_manage_py_exec_in_web_uses_the_venv_python():
     assert "web, python," not in text and "web python manage.py" not in text and "\n       python, manage.py" not in text
     assert text.count("tap_web_python") >= 5
     assert GROUP_VARS["tap_web_python"] == "/app/.venv/bin/python"
+
+
+def test_web_sends_visitors_to_the_declared_login_page():
+    web = _render()["services"]["web"]["environment"]
+    assert web["TAP_LOGIN_URL"] == DECL["login_url"] == "/auth/oidc/okta/login/"
+

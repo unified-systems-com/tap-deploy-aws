@@ -114,3 +114,9 @@ def test_postgres_limits_are_required_with_no_default(field):
     found = _check(lambda d: d["postgres"].pop(field))
     assert any("postgres" in p for p in found), found
     assert _check(lambda d: d.pop("postgres")), "a declaration without postgres must be refused"
+
+
+def test_login_url_is_required_and_a_path():
+    assert _check(lambda d: d.pop("login_url")), "a declaration without login_url must be refused"
+    assert _check(lambda d: d.__setitem__("login_url", "https://evil.example/")), "a full URL is refused"
+

@@ -66,6 +66,9 @@ services:
       # per connection, so the name can never go stale (Q87).
       TAP_FIRST_ADMIN_LINK: none          # req-tap-bake-initializer-10: the first admin comes from the IdP
       TAP_SERVE_PROFILE: production
+      # The declared login page (declaration.login_url): an IdP-only box sends visitors to its provider, not
+      # to TAP's passkey page (x1, 2026-12-06). It also sets where logout lands.
+      TAP_LOGIN_URL: "{{ decl.login_url }}"
       DEBUG: "false"
       TAP_BOOT_PROFILE: {{ tap_record_id }}
       TAP_BASE_URL: https://{{ decl.hostname }}
