@@ -99,9 +99,9 @@ variable "ingress" {
     condition = (
       var.ingress == "internal" || var.ingress == "any" ||
       (can(tolist(var.ingress)) && length(try(tolist(var.ingress), [])) > 0 &&
-      alltrue([for c in try(tolist(var.ingress), []) : can(cidrhost(c, 0)) && c != "0.0.0.0/0" && !strcontains(c, ":")]))
+      alltrue([for c in try(tolist(var.ingress), []) : can(cidrhost(c, 0)) && try(tonumber(split("/", c)[1]), 0) > 0 && !strcontains(c, ":")]))
     )
-    error_message = "ingress must be \"internal\", \"any\", or a non-empty list of IPv4 CIDRs without 0.0.0.0/0 (write \"any\" for open-to-all)."
+    error_message = "ingress must be \"internal\", \"any\", or a non-empty list of IPv4 CIDRs with no /0 in any spelling (write \"any\" for open-to-all)."
   }
 }
 

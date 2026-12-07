@@ -36,9 +36,29 @@ locals {
 
 # A public ALB needs subnets whose default route is an internet gateway; checked at plan time so a
 # private subnet is refused before anything is created.
+# A subnet with no explicit association uses the VPC's main route table; the lookup covers both, so a
+# public subnet that inherits the main table is not refused (AI review of PR 4).
+data "aws_route_tables" "alb_subnet_explicit" {
+  for_each = local.ingress_public ? toset(var.network.alb_subnet_ids) : toset([])
+  vpc_id   = var.network.vpc_id
+  filter {
+    name   = "association.subnet-id"
+    values = [each.value]
+  }
+}
+
+data "aws_route_table" "vpc_main" {
+  count  = local.ingress_public ? 1 : 0
+  vpc_id = var.network.vpc_id
+  filter {
+    name   = "association.main"
+    values = ["true"]
+  }
+}
+
 data "aws_route_table" "alb_subnet" {
-  for_each  = local.ingress_public ? toset(var.network.alb_subnet_ids) : toset([])
-  subnet_id = each.value
+  for_each       = data.aws_route_tables.alb_subnet_explicit
+  route_table_id = length(each.value.ids) > 0 ? each.value.ids[0] : data.aws_route_table.vpc_main[0].id
 }
 
 resource "aws_lb" "this" {

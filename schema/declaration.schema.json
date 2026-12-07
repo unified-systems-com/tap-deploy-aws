@@ -448,7 +448,7 @@
       "pattern": "^/([A-Za-z0-9_.-]+/)+$"
     },
     "ingress": {
-      "description": "Who may reach the box's HTTPS front door (George, aws-box Q138b, 2026-12-07). Required, with no default, so a box is never exposed by omission. \"internal\": an internal load balancer only, reached from inside the VPC (network.alb_client_cidrs) or through an SSM port forward. A non-empty list of IPv4 CIDRs: an internet-facing load balancer that admits only those ranges on 443. \"any\": an internet-facing load balancer open to every address. 0.0.0.0/0 is refused inside a list; open-to-all is written as \"any\", so it is always a deliberate, searchable word.",
+      "description": "Who may reach the box's HTTPS front door (George, aws-box Q138b, 2026-12-07). Required, with no default, so a box is never exposed by omission. \"internal\": an internal load balancer only, reached from inside the VPC (network.alb_client_cidrs) or through an SSM port forward. A non-empty list of IPv4 CIDRs: an internet-facing load balancer that admits only those ranges on 443. \"any\": an internet-facing load balancer open to every address. A /0 in any spelling is refused inside a list; open-to-all is written as \"any\", so it is always a deliberate, searchable word. A list can still add up to most of the internet (for example 0.0.0.0/1 plus 128.0.0.0/1); a lower bound on prefix length is a separate decision, not made here.",
       "oneOf": [
         {
           "const": "internal"
@@ -462,10 +462,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}/([0-9]|[12][0-9]|3[0-2])$",
-            "not": {
-              "const": "0.0.0.0/0"
-            }
+            "pattern": "^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}/([1-9]|[12][0-9]|3[0-2])$"
           }
         }
       ]

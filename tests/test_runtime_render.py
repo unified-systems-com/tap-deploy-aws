@@ -186,3 +186,10 @@ def test_the_unit_leaves_stage_3_to_a_running_play_and_bounds_its_confirm():
     assert "flock -n {{ tap_lock_file }} true || exit 0" in post
     assert "{{ tap_health_gate_seconds }}" in post
 
+
+def test_a_public_alb_admits_only_the_declared_ingress():
+    """Rules are additive: the in-VPC client ranges must not also apply to an internet-facing ALB (PR 4 review)."""
+    net = (ROOT / "modules/box/network.tf").read_text()
+    assert "for_each          = local.ingress_public ? toset([]) : toset(var.network.alb_client_cidrs)" in net
+    assert "toset(local.ingress_public_cidrs)" in net
+
