@@ -41,3 +41,12 @@ def test_the_play_checks_its_inputs_under_the_lock():
         "Hand the host the declaration under review"
     )
 
+
+def test_the_play_runs_from_this_runs_own_copy():
+    """A later preparation moving the shared checkout must not change the play Ansible loads (PR 3 review)."""
+    body = _update_tap_source()
+    assert "cp -a {src}/playbook {rundir}/playbook" in body
+    assert 'f"cd {rundir}/playbook' in body
+    # The copy is part of `prepare`, which runs under `flock -n`; the launch line comes after it.
+    assert body.index("cp -a {src}/playbook") < body.index("start = [")
+

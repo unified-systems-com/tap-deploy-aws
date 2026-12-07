@@ -197,15 +197,20 @@ def cmd_update_tap(args: argparse.Namespace) -> None:
     # The declaration write and the checkout happen under the host execution lock
     # (req-tap-aws-host-config-4), refusing at once if a play holds it: swapping either under a running
     # play would mix two releases (code review, 2026-12-07). The play then takes the lock itself.
+    # The playbook Ansible loads is copied into this run's own directory while the lock is held, so a
+    # later preparation that moves the shared checkout cannot change which revision supplies the play
+    # (AI review of tap-deploy-aws PR 3). The playbook directory is self-contained (no ../ references).
+    rundir = f"/var/lib/tap-deploy/runs/{run}"
     prepare = (
         f"umask 077; printf %s {decl_b64} | base64 -d > {pushed} && "
-        f"git -C {src} fetch -q --depth 1 origin {commit} && git -C {src} checkout -q --detach {commit}"
+        f"git -C {src} fetch -q --depth 1 origin {commit} && git -C {src} checkout -q --detach {commit} && "
+        f"install -d -m 0700 {rundir} && cp -a {src}/playbook {rundir}/playbook"
     )
     start = [
         "set -eu",
         f"flock -n {LOCK_FILE} sh -c {shlex.quote(prepare)} || "
         f"{{ echo 'refused: another deploy run holds the host lock ({LOCK_FILE}); nothing was changed' >&2; exit 75; }}",
-        f"cd {src}/playbook && (nohup /opt/tap-deploy/ansible/bin/ansible-playbook -i localhost, -c local "
+        f"cd {rundir}/playbook && (nohup /opt/tap-deploy/ansible/bin/ansible-playbook -i localhost, -c local "
         f"update-tap.yml -e tap_deploy_commit={commit} -e tap_deploy_src={src} "
         f"-e tap_pushed_declaration={pushed} -e tap_pushed_declaration_local={pushed} "
         f"-e tap_expected_declaration_sha256={decl_sha256} "
