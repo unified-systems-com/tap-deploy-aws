@@ -15,12 +15,13 @@ account facts the module needs.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -132,48 +133,94 @@ def _instance_id(env: Path) -> str:
     return json.loads(out)["instance_id"]
 
 
+def _ssm(instance: str, commands: list[str], comment: str) -> str:
+    """Run commands on the box through SSM Run Command and return their stdout (raises on failure)."""
+    sent = subprocess.run(
+        ["aws", "ssm", "send-command", "--instance-ids", instance, "--document-name", "AWS-RunShellScript",
+         "--comment", comment[:100], "--parameters", json.dumps({"commands": commands}),
+         "--query", "Command.CommandId", "--output", "text"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    while True:
+        out = subprocess.run(
+            ["aws", "ssm", "get-command-invocation", "--command-id", sent, "--instance-id", instance, "--output", "json"],
+            capture_output=True, text=True,
+        )
+        if out.returncode == 0:
+            inv = json.loads(out.stdout)
+            if inv["Status"] not in ("Pending", "InProgress", "Delayed"):
+                if inv["Status"] != "Success":
+                    raise Refused(f"SSM command failed ({inv['Status']}): {inv.get('StandardErrorContent', '')[-800:]}")
+                return inv.get("StandardOutputContent", "")
+        time.sleep(3)
+
+
 def cmd_update_tap(args: argparse.Namespace) -> None:
-    """TAP-Update over the ssm channel: SSH tunnelled through AWS-StartSSHSession, a key pushed
-    through EC2 Instance Connect for its 60-second validity, nothing persisted (req-tap-aws-access)."""
+    """TAP-Update over SSM Run Command (aws-box Q131, 2026-12-07; tap#1802).
+
+    The update play runs ON the box, as first boot does: the CLI hands the host the declaration under
+    review and the pinned deploy commit, the host checks that commit out and runs update-tap.yml locally,
+    and the CLI follows the run's log until the play recap. No SSH and no EC2 Instance Connect key is
+    involved: on AL2027, SELinux refuses the Instance Connect helper inside sshd (tap#1802). Nothing secret
+    travels: the declaration holds none. No overall timeout is imposed; the CLI fails if the play's
+    process ends without a recap.
+    """
     env = _env_dir(args.env)
     data = _validate_declaration(env)
     declaration, box = data["declaration"], data["box"]
     if "ssm" not in declaration["access"]["channels"]:
-        raise Refused("update-tap over ssh or teleport is not implemented in this release")
+        raise Refused("update-tap needs the ssm channel declared; other channels are not implemented in this release")
     instance = _instance_id(env)
     if not re.fullmatch(r"i-[0-9a-f]{8,17}", instance):
         raise Refused(f"unexpected instance id {instance!r}")
-    with tempfile.TemporaryDirectory(prefix="deploy-") as tmp:
-        key = Path(tmp) / "id"
-        _run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)])
-        decl_file = Path(tmp) / "declaration.json"
-        decl_file.write_text(json.dumps(declaration))
-        _run([
-            "aws", "ec2-instance-connect", "send-ssh-public-key",
-            "--instance-id", instance, "--instance-os-user", "ec2-user",
-            "--ssh-public-key", f"file://{key}.pub",
-        ])
-        proxy = (
-            "aws ssm start-session --target %h --document-name AWS-StartSSHSession "
-            "--parameters portNumber=%p"
-        )
-        inventory = Path(tmp) / "inventory"
-        inventory.write_text(
-            f"{instance} ansible_user=ec2-user ansible_ssh_private_key_file={key} "
-            f"ansible_ssh_common_args='-o ProxyCommand=\"{proxy}\" -o StrictHostKeyChecking=accept-new "
-            f"-o UserKnownHostsFile={tmp}/known_hosts'\n"
-        )
-        _run(
-            [
-                "ansible-playbook", "-i", str(inventory), "update-tap.yml",
-                "-e", f"tap_deploy_commit={box['deploy_commit']}",
-                "-e", "tap_deploy_src=/opt/tap-deploy/src",
-                "-e", "tap_pushed_declaration=/var/lib/tap-deploy/pushed-declaration.json",
-                "-e", f"tap_pushed_declaration_local={decl_file}",
-            ],
-            cwd=REPO / "playbook",
-        )
-
+    commit = box["deploy_commit"]
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise Refused(f"deploy_commit must be a full 40-hex commit, got {commit!r}")
+    decl_b64 = base64.b64encode(json.dumps(declaration).encode()).decode()
+    run = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    log = f"/var/log/tap-deploy-update-{run}.log"
+    src = "/opt/tap-deploy/src"
+    pushed = "/var/lib/tap-deploy/pushed-declaration.json"
+    start = [
+        "set -eu",
+        f"umask 077; printf %s {decl_b64} | base64 -d > {pushed}",
+        f"git -C {src} fetch -q --depth 1 origin {commit}",
+        f"git -C {src} checkout -q --detach {commit}",
+        f"cd {src}/playbook && (nohup /opt/tap-deploy/ansible/bin/ansible-playbook -i localhost, -c local "
+        f"update-tap.yml -e tap_deploy_commit={commit} -e tap_deploy_src={src} "
+        f"-e tap_pushed_declaration={pushed} -e tap_pushed_declaration_local={pushed} "
+        f"> {log} 2>&1 & echo $! > {log}.pid)",
+        f"echo started {log}",
+    ]
+    print(_ssm(instance, start, f"tap update-tap {commit[:12]}").strip(), flush=True)
+    seen = 0
+    while True:
+        time.sleep(15)
+        out = _ssm(instance, [
+            f"n=$(grep -c '^TASK' {log} || true); echo TASKS=$n",
+            f"grep -E '^TASK' {log} | tail -n +{seen + 1}",
+            # The host line after the recap header; Ansible ends the recap with a blank line, so it is
+            # found by its counters, not by position (x1, 2026-12-07).
+            f"sed -n '/PLAY RECAP/,$p' {log} | grep 'ok=' | head -1",
+            f"kill -0 $(cat {log}.pid) 2>/dev/null && echo ALIVE=1 || echo ALIVE=0",
+        ], f"tap update-tap follow {run}")
+        lines = out.splitlines()
+        tasks = int(next((l.split("=", 1)[1] for l in lines if l.startswith("TASKS=")), "0") or 0)
+        for line in lines:
+            if line.startswith("TASK ["):
+                print("  " + line.rstrip(" *"), flush=True)
+        seen = max(seen, tasks)
+        recap = next((l for l in lines if "ok=" in l and "failed=" in l), "")
+        if recap:
+            print("PLAY RECAP: " + " ".join(recap.split()), flush=True)
+            failed = re.search(r"failed=(\d+)", recap)
+            unreachable = re.search(r"unreachable=(\d+)", recap)
+            if (failed and int(failed.group(1))) or (unreachable and int(unreachable.group(1))):
+                tail = _ssm(instance, [f"grep -m1 -A3 'fatal:' {log} | cut -c1-600"], f"tap update-tap fail {run}")
+                raise Refused(f"the update play failed on the box (log {log}):\n{tail}")
+            return
+        if "ALIVE=0" in lines:
+            raise Refused(f"the update play ended without a recap; see {log} on the box")
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="deploy", description=__doc__.splitlines()[0])
