@@ -141,6 +141,7 @@ def test_ingress_is_required_and_never_open_by_omission():
     assert _check(lambda d: d.__setitem__("ingress", [])), "an empty list must be refused"
     assert _check(lambda d: d.__setitem__("ingress", ["0.0.0.0/0"])), "open-to-all must be written as any"
     assert _check(lambda d: d.__setitem__("ingress", ["10.1.2.3/0"])), "a /0 in any spelling is refused"
+    assert _check(lambda d: d.__setitem__("ingress", ["203.0.113.7/24"])), "host bits set: write the network"
     assert _check(lambda d: d.__setitem__("ingress", ["99.123.5.224"])), "a bare address is not a CIDR"
     assert _check(lambda d: d.__setitem__("ingress", "*")), "only the words internal and any"
     for ok in ("internal", "any", ["99.123.5.224/32"], ["10.0.0.0/8", "203.0.113.7/32"]):
