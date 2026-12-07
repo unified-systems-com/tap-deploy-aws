@@ -83,5 +83,6 @@
     "max_connections": 150,
     "max_locks_per_transaction": 512
   },
-  "login_url": "/auth/oidc/okta/login/"
+  "login_url": "/auth/oidc/okta/login/",
+  "ingress": "internal"
 }

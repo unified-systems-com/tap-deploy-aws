@@ -133,3 +133,15 @@ def test_null_objects_are_reported_not_crashed_on():
 
 def test_a_registry_credential_is_refused_until_supported():
     assert _check(lambda d: d["image_registry"].__setitem__("credential", "tap-x/registry-token"))
+
+
+def test_ingress_is_required_and_never_open_by_omission():
+    """aws-box Q138b: "internal", a non-empty CIDR list, or "any"; never inferred from absence."""
+    assert _check(lambda d: d.pop("ingress")), "a missing ingress must be refused"
+    assert _check(lambda d: d.__setitem__("ingress", [])), "an empty list must be refused"
+    assert _check(lambda d: d.__setitem__("ingress", ["0.0.0.0/0"])), "open-to-all must be written as any"
+    assert _check(lambda d: d.__setitem__("ingress", ["99.123.5.224"])), "a bare address is not a CIDR"
+    assert _check(lambda d: d.__setitem__("ingress", "*")), "only the words internal and any"
+    for ok in ("internal", "any", ["99.123.5.224/32"], ["10.0.0.0/8", "203.0.113.7/32"]):
+        assert not _check(lambda d, v=ok: d.__setitem__("ingress", v)), ok
+

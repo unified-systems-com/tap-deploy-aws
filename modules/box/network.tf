@@ -3,7 +3,7 @@
 
 resource "aws_security_group" "alb" {
   name        = "${var.name_prefix}-alb"
-  description = "TAP ${var.name_prefix}: internal ALB, HTTPS from declared client ranges"
+  description = "TAP ${var.name_prefix}: ALB, HTTPS from declared client ranges"
   vpc_id      = var.network.vpc_id
   tags        = merge(local.tags, { Name = "${var.name_prefix}-alb" })
 }
@@ -12,6 +12,19 @@ resource "aws_vpc_security_group_ingress_rule" "alb_https_in" {
   for_each          = toset(var.network.alb_client_cidrs)
   security_group_id = aws_security_group.alb.id
   description       = "HTTPS from a declared client range"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = each.value
+  tags              = local.tags
+}
+
+# declaration.ingress: the ranges an internet-facing ALB admits ("any" = 0.0.0.0/0). The in-VPC client
+# ranges above stay, so an SSM port forward from the box still works on a public box.
+resource "aws_vpc_security_group_ingress_rule" "alb_https_public" {
+  for_each          = toset(local.ingress_public_cidrs)
+  security_group_id = aws_security_group.alb.id
+  description       = var.ingress == "any" ? "HTTPS from anywhere (ingress: any)" : "HTTPS from a declared public range (ingress)"
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443

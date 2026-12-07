@@ -21,7 +21,8 @@
     "updates",
     "app_network",
     "postgres",
-    "login_url"
+    "login_url",
+    "ingress"
   ],
   "properties": {
     "release": {
@@ -445,6 +446,29 @@
       "description": "Where TAP sends a visitor who is not signed in: TAP_LOGIN_URL, which also sets where logout lands. Required, no default (George, 2026-12-06). A box whose only login is an identity provider names that provider's start page, for example /auth/oidc/okta/login/, so nobody is offered a passkey ceremony the box does not use. The provider page keeps its one Continue click: TAP starts external logins on POST only (SOCIALACCOUNT_LOGIN_ON_GET=False), which guards against login CSRF.",
       "type": "string",
       "pattern": "^/([A-Za-z0-9_.-]+/)+$"
+    },
+    "ingress": {
+      "description": "Who may reach the box's HTTPS front door (George, aws-box Q138b, 2026-12-07). Required, with no default, so a box is never exposed by omission. \"internal\": an internal load balancer only, reached from inside the VPC (network.alb_client_cidrs) or through an SSM port forward. A non-empty list of IPv4 CIDRs: an internet-facing load balancer that admits only those ranges on 443. \"any\": an internet-facing load balancer open to every address. 0.0.0.0/0 is refused inside a list; open-to-all is written as \"any\", so it is always a deliberate, searchable word.",
+      "oneOf": [
+        {
+          "const": "internal"
+        },
+        {
+          "const": "any"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}/([0-9]|[12][0-9]|3[0-2])$",
+            "not": {
+              "const": "0.0.0.0/0"
+            }
+          }
+        }
+      ]
     }
   },
   "allOf": [
