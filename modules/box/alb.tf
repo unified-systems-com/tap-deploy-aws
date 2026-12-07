@@ -19,6 +19,51 @@ resource "aws_acm_certificate" "this" {
 resource "aws_acm_certificate_validation" "this" {
   count           = var.tls.certificate.request ? 1 : 0
   certificate_arn = aws_acm_certificate.this[0].arn
+  # With a declared public zone the module writes the validation records itself, so issuance completes
+  # unattended; without one, the operator creates the acm_validation_records output by hand.
+  validation_record_fqdns = var.public_zone == null ? null : [for r in aws_route53_record.acm_validation : r.fqdn]
+}
+
+# declaration-adjacent box.public_zone: the box's public records, written into a zone the operator owns.
+data "aws_route53_zone" "public" {
+  count   = var.public_zone == null ? 0 : 1
+  zone_id = var.public_zone.zone_id
+}
+
+resource "aws_route53_record" "acm_validation" {
+  for_each = var.public_zone != null && var.tls.certificate.request ? {
+    for o in aws_acm_certificate.this[0].domain_validation_options : o.domain_name => o
+  } : {}
+  zone_id         = var.public_zone.zone_id
+  name            = each.value.resource_record_name
+  type            = each.value.resource_record_type
+  records         = [each.value.resource_record_value]
+  ttl             = 300
+  allow_overwrite = true
+}
+
+resource "aws_route53_record" "public_hostname" {
+  count   = var.public_zone == null ? 0 : 1
+  zone_id = var.public_zone.zone_id
+  name    = var.hostname
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.this.dns_name
+    zone_id                = aws_lb.this.zone_id
+    evaluate_target_health = false
+  }
+
+  lifecycle {
+    precondition {
+      condition     = local.ingress_public
+      error_message = "public_zone publishes the ALB in public DNS, but ingress is \"internal\": an internal ALB's private addresses do not belong in a public zone."
+    }
+    precondition {
+      condition     = var.hostname == trimsuffix(data.aws_route53_zone.public[0].name, ".") || endswith(var.hostname, ".${trimsuffix(data.aws_route53_zone.public[0].name, ".")}")
+      error_message = "hostname is not inside the declared public zone."
+    }
+  }
 }
 
 locals {

@@ -201,3 +201,12 @@ def test_the_alb_security_group_is_replaced_without_deadlock():
     assert "create_before_destroy = true" in block
     assert '"${var.name_prefix}-alb-public" : "${var.name_prefix}-alb"' in block
 
+
+def test_a_public_zone_writes_validation_and_alias_records_and_refuses_an_internal_alb():
+    """box.public_zone (2026-12-07): unattended certificate issuance and DNS, never for an internal ALB."""
+    alb = (ROOT / "modules/box/alb.tf").read_text()
+    assert 'resource "aws_route53_record" "acm_validation"' in alb
+    assert "validation_record_fqdns = var.public_zone == null ? null" in alb
+    assert 'resource "aws_route53_record" "public_hostname"' in alb
+    assert "condition     = local.ingress_public" in alb
+
