@@ -25,9 +25,45 @@ locals {
   certificate_arn = var.tls.certificate.request ? aws_acm_certificate_validation.this[0].certificate_arn : var.tls.certificate.existing_arn
 }
 
+locals {
+  # declaration.ingress (aws-box Q138b): "internal" keeps today's internal ALB; a CIDR list or "any"
+  # makes it internet-facing, admitting only those ranges ("any" = 0.0.0.0/0) on 443.
+  ingress_public = var.ingress != "internal"
+  ingress_public_cidrs = var.ingress == "any" ? ["0.0.0.0/0"] : (
+    var.ingress == "internal" ? [] : tolist(var.ingress)
+  )
+}
+
+# A public ALB needs subnets whose default route is an internet gateway; checked at plan time so a
+# private subnet is refused before anything is created.
+# A subnet with no explicit association uses the VPC's main route table; the lookup covers both, so a
+# public subnet that inherits the main table is not refused (AI review of PR 4).
+data "aws_route_tables" "alb_subnet_explicit" {
+  for_each = local.ingress_public ? toset(var.network.alb_subnet_ids) : toset([])
+  vpc_id   = var.network.vpc_id
+  filter {
+    name   = "association.subnet-id"
+    values = [each.value]
+  }
+}
+
+data "aws_route_table" "vpc_main" {
+  count  = local.ingress_public ? 1 : 0
+  vpc_id = var.network.vpc_id
+  filter {
+    name   = "association.main"
+    values = ["true"]
+  }
+}
+
+data "aws_route_table" "alb_subnet" {
+  for_each       = data.aws_route_tables.alb_subnet_explicit
+  route_table_id = length(each.value.ids) > 0 ? each.value.ids[0] : data.aws_route_table.vpc_main[0].id
+}
+
 resource "aws_lb" "this" {
   name                       = "${var.name_prefix}-alb"
-  internal                   = true
+  internal                   = !local.ingress_public
   load_balancer_type         = "application"
   security_groups            = [aws_security_group.alb.id]
   subnets                    = var.network.alb_subnet_ids
@@ -37,6 +73,16 @@ resource "aws_lb" "this" {
   # a connection tap-nginx has just closed, and nginx never cuts a request gunicorn is still answering.
   idle_timeout = 70
   tags         = local.tags
+
+  lifecycle {
+    precondition {
+      condition = alltrue([
+        for s, rt in data.aws_route_table.alb_subnet :
+        anytrue([for r in rt.routes : r.cidr_block == "0.0.0.0/0" && startswith(r.gateway_id, "igw-")])
+      ])
+      error_message = "ingress makes the ALB internet-facing, but a network.alb_subnet_ids subnet has no default route to an internet gateway; use public subnets."
+    }
+  }
 }
 
 resource "aws_lb_target_group" "box" {

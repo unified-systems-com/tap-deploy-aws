@@ -53,6 +53,7 @@ module "box" {
   plugin_data_volume          = var.box.plugin_data_volume
   network                     = var.box.network
   hostname                    = var.declaration.hostname
+  ingress                     = var.declaration.ingress
   tls                         = var.declaration.tls
   private_zone                = var.box.private_zone
   kms                         = var.declaration.kms

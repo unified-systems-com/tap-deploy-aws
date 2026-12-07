@@ -56,6 +56,19 @@ def problems(declaration: object, schema: dict) -> list[str]:
             plan(subnet)
         except (PlanError, ValueError) as exc:
             out.append(f"app_network/subnet: {exc}")
+    ingress = declaration.get("ingress") if isinstance(declaration, dict) else None
+    if isinstance(ingress, list):
+        import ipaddress  # noqa: PLC0415
+
+        for cidr in ingress:
+            try:
+                net = ipaddress.ip_network(cidr, strict=False)
+            except ValueError:
+                continue  # the schema names a malformed entry
+            if str(net) != cidr:
+                # Canonical form only: "203.0.113.7/24" and "203.0.113.0/24" are one AWS rule, and a duplicate
+                # would fail at apply (AI review of tap-deploy-aws PR 4).
+                out.append(f"ingress: {cidr!r} has host bits set; write the network as {str(net)!r}")
     registry = declaration.get("image_registry") if isinstance(declaration, dict) else None
     if isinstance(registry, dict) and registry.get("credential") is not None:
         # Refused, not ignored: no role logs in to a registry yet, so a declared credential would silently

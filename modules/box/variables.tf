@@ -92,6 +92,20 @@ variable "network" {
   }
 }
 
+variable "ingress" {
+  description = "Who may reach the HTTPS front door (declaration.ingress, aws-box Q138b): \"internal\", a non-empty list of canonical IPv4 CIDRs, or \"any\". No default. Switching an existing box between internal and public replaces its ALB (AWS cannot change a scheme in place): the front door is down for the replacement and the ALB's DNS name changes, so the public CNAME must be updated; schedule it."
+  type        = any
+  validation {
+    condition = (
+      var.ingress == "internal" || var.ingress == "any" ||
+      (can(tolist(var.ingress)) && length(try(tolist(var.ingress), [])) > 0 &&
+        alltrue([for c in try(tolist(var.ingress), []) : can(cidrhost(c, 0)) && try(tonumber(split("/", c)[1]), 0) > 0 && !strcontains(c, ":") &&
+      try("${cidrhost(c, 0)}/${split("/", c)[1]}" == c, false)]))
+    )
+    error_message = "ingress must be \"internal\", \"any\", or a non-empty list of canonical IPv4 CIDRs (no host bits set) with no /0 in any spelling (write \"any\" for open-to-all)."
+  }
+}
+
 variable "hostname" {
   description = "The hostname users reach; it also fixes the passkey relying-party ID (req-tap-aws-tls)."
   type        = string
