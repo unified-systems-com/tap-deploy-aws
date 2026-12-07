@@ -31,3 +31,13 @@ def test_update_tap_prepares_under_the_host_lock():
 
 def test_update_tap_needs_only_terraform_and_aws_on_the_runner():
     assert '"ansible-playbook", "ssh-keygen"' not in CLI
+
+
+def test_the_play_checks_its_inputs_under_the_lock():
+    """Closes the gap between lock-held preparation and the play's own lock (AI review of tap PR 1819)."""
+    assert "tap_expected_declaration_sha256=" in _update_tap_source()
+    play = (Path(__file__).resolve().parent.parent / "playbook" / "update-tap.yml").read_text()
+    assert play.index("Refuse unless the prepared declaration and checkout are this run's") < play.index(
+        "Hand the host the declaration under review"
+    )
+
