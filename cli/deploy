@@ -18,6 +18,7 @@ import argparse
 import base64
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = REPO / "schema" / "declaration.schema.json"
 TFVARS = "box.auto.tfvars.json"
+
+# The host execution lock the plays take (playbook/group_vars/all.yml tap_lock_file).
+LOCK_FILE = "/var/lock/tap-deploy.lock"
 
 REFUSED = {
     "replace": "instance replacement arrives with Issue# 1526 - tap",
@@ -67,15 +71,21 @@ def _load(env: Path) -> dict:
 def _validate_declaration(env: Path) -> dict:
     """The CLI's half of req-tap-aws-declaration-2: refuse before plan, naming the field."""
     sys.path.insert(0, str(REPO / "tools"))
-    from validate_declaration import problems  # noqa: PLC0415
+    try:
+        from validate_declaration import problems  # noqa: PLC0415
+    except ImportError as exc:
+        raise Refused(f"cannot load the declaration validator ({exc}); run the CLI with jsonschema available") from exc
 
     data = _load(env)
     declaration = data.get("declaration")
-    if declaration is None:
-        raise Refused(f"{TFVARS} has no 'declaration'")
+    if not isinstance(declaration, dict):
+        raise Refused(f"{TFVARS} has no 'declaration' object")
     found = problems(declaration, json.loads(SCHEMA.read_text()))
-    if declaration.get("kms", {}).get("mode") == "aws-managed" and (
-        declaration.get("backup", {}).get("snapshots", {}).get("cross_account_copy")
+    def _obj(value: object) -> dict:
+        return value if isinstance(value, dict) else {}
+
+    if _obj(declaration.get("kms")).get("mode") == "aws-managed" and (
+        _obj(_obj(declaration.get("backup")).get("snapshots")).get("cross_account_copy")
     ):
         found.append(
             "kms/backup: an AWS-managed key cannot be used for a cross-account snapshot copy; "
@@ -181,11 +191,17 @@ def cmd_update_tap(args: argparse.Namespace) -> None:
     log = f"/var/log/tap-deploy-update-{run}.log"
     src = "/opt/tap-deploy/src"
     pushed = "/var/lib/tap-deploy/pushed-declaration.json"
+    # The declaration write and the checkout happen under the host execution lock
+    # (req-tap-aws-host-config-4), refusing at once if a play holds it: swapping either under a running
+    # play would mix two releases (code review, 2026-12-07). The play then takes the lock itself.
+    prepare = (
+        f"umask 077; printf %s {decl_b64} | base64 -d > {pushed} && "
+        f"git -C {src} fetch -q --depth 1 origin {commit} && git -C {src} checkout -q --detach {commit}"
+    )
     start = [
         "set -eu",
-        f"umask 077; printf %s {decl_b64} | base64 -d > {pushed}",
-        f"git -C {src} fetch -q --depth 1 origin {commit}",
-        f"git -C {src} checkout -q --detach {commit}",
+        f"flock -n {LOCK_FILE} sh -c {shlex.quote(prepare)} || "
+        f"{{ echo 'refused: another deploy run holds the host lock ({LOCK_FILE}); nothing was changed' >&2; exit 75; }}",
         f"cd {src}/playbook && (nohup /opt/tap-deploy/ansible/bin/ansible-playbook -i localhost, -c local "
         f"update-tap.yml -e tap_deploy_commit={commit} -e tap_deploy_src={src} "
         f"-e tap_pushed_declaration={pushed} -e tap_pushed_declaration_local={pushed} "
@@ -201,8 +217,10 @@ def cmd_update_tap(args: argparse.Namespace) -> None:
             f"grep -E '^TASK' {log} | tail -n +{seen + 1}",
             # The host line after the recap header; Ansible ends the recap with a blank line, so it is
             # found by its counters, not by position (x1, 2026-12-07).
-            f"sed -n '/PLAY RECAP/,$p' {log} | grep 'ok=' | head -1",
+            # Liveness BEFORE the recap: a play that writes its recap and exits between the two reads would
+            # otherwise look like one that died without a recap (code review, 2026-12-07).
             f"kill -0 $(cat {log}.pid) 2>/dev/null && echo ALIVE=1 || echo ALIVE=0",
+            f"sed -n '/PLAY RECAP/,$p' {log} | grep 'ok=' | head -1",
         ], f"tap update-tap follow {run}")
         lines = out.splitlines()
         tasks = int(next((l.split("=", 1)[1] for l in lines if l.startswith("TASKS=")), "0") or 0)
@@ -243,7 +261,9 @@ def main(argv: list[str]) -> int:
             name = args.refused
             reason = REFUSED.get(name) or f"not in this release; it arrives in {LATER[name]}"
             raise Refused(f"`deploy {name}` is refused: {reason}")
-        for tool in ("terraform",) if args.command in ("plan", "apply") else ("terraform", "aws", "ansible-playbook", "ssh-keygen"):
+        # update-tap reads the instance id from terraform output and drives the box with the AWS CLI;
+        # the play runs on the box, so the runner needs neither Ansible nor ssh (Q131).
+        for tool in ("terraform",) if args.command in ("plan", "apply") else ("terraform", "aws"):
             if shutil.which(tool) is None:
                 raise Refused(f"{tool} is not on PATH")
         args.func(args)

@@ -62,6 +62,17 @@ data "aws_iam_policy_document" "instance" {
       }
     }
   }
+
+  # The SSM agent decrypts a break-glass session's data key by calling KMS directly, so kms:ViaService
+  # is absent and the statement above does not match (code review, 2026-12-07; untested on x1).
+  dynamic "statement" {
+    for_each = local.customer_key != null && local.break_glass ? [1] : []
+    content {
+      sid       = "DecryptBreakGlassSession"
+      actions   = ["kms:Decrypt"]
+      resources = [local.customer_key]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "instance" {
@@ -145,6 +156,16 @@ data "aws_iam_policy_document" "break_glass" {
     sid       = "EndOwnSessions"
     actions   = ["ssm:TerminateSession", "ssm:ResumeSession"]
     resources = ["arn:${local.partition}:ssm:*:*:session/$${aws:userid}-*"]
+  }
+  # Session Manager encrypts the break-glass session with the customer key: the principal starting it
+  # needs GenerateDataKey on that key (code review, 2026-12-07; untested: x1 declares no break-glass).
+  dynamic "statement" {
+    for_each = local.customer_key == null ? [] : [1]
+    content {
+      sid       = "EncryptBreakGlassSession"
+      actions   = ["kms:GenerateDataKey"]
+      resources = [local.customer_key]
+    }
   }
   statement {
     sid       = "ReadTranscripts"

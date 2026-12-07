@@ -11,6 +11,15 @@ resource "aws_secretsmanager_secret" "entry" {
   tags        = local.tags
 
   recovery_window_in_days = var.secret_recovery_window_days
+
+  # A precondition, not a `check` block: a check only warns, and the plan must FAIL (code review,
+  # 2026-12-07). Every entry is filled, and no write is aimed at an undeclared entry.
+  lifecycle {
+    precondition {
+      condition     = toset(keys(var.secret_writes)) == toset(var.secrets.entries)
+      error_message = "secret_writes must declare exactly the entries in secrets.entries."
+    }
+  }
 }
 
 data "aws_iam_policy_document" "entry" {
@@ -43,13 +52,6 @@ resource "aws_secretsmanager_secret_policy" "entry" {
 locals {
   secret_writes_generate = { for k, w in var.secret_writes : k => w if w.source == "generate" }
   secret_writes_input    = { for k, w in var.secret_writes : k => w if w.source == "input" }
-}
-
-check "secret_writes_cover_entries" {
-  assert {
-    condition     = toset(keys(var.secret_writes)) == toset(var.secrets.entries)
-    error_message = "secret_writes must declare exactly the entries in secrets.entries."
-  }
 }
 
 ephemeral "random_password" "generated" {

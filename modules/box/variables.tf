@@ -7,8 +7,8 @@ variable "name_prefix" {
   description = "Prefix for every resource name this module creates (for example tap-ami-x1). One installation per prefix."
   type        = string
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{2,30}$", var.name_prefix))
-    error_message = "name_prefix must be 3-31 characters of lowercase letters, digits and hyphens, starting with a letter."
+    condition     = can(regex("^[a-z][a-z0-9-]{2,27}$", var.name_prefix))
+    error_message = "name_prefix must be 3-28 characters (the load balancer and target group names append 4 and AWS caps them at 32) of lowercase letters, digits and hyphens, starting with a letter."
   }
 }
 

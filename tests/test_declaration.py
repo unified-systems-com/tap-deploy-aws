@@ -120,3 +120,11 @@ def test_login_url_is_required_and_a_path():
     assert _check(lambda d: d.pop("login_url")), "a declaration without login_url must be refused"
     assert _check(lambda d: d.__setitem__("login_url", "https://evil.example/")), "a full URL is refused"
 
+
+
+def test_null_objects_are_reported_not_crashed_on():
+    assert _check(lambda d: d.__setitem__("app_network", None))
+
+
+def test_a_registry_credential_is_refused_until_supported():
+    assert _check(lambda d: d["image_registry"].__setitem__("credential", "tap-x/registry-token"))

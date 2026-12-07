@@ -47,7 +47,8 @@ def problems(declaration: object, schema: dict) -> list[str]:
         if where in DEFERRED:
             continue
         out.append(f"{where}: {err.message}")
-    subnet = declaration.get("app_network", {}).get("subnet") if isinstance(declaration, dict) else None
+    app_network = declaration.get("app_network") if isinstance(declaration, dict) else None
+    subnet = app_network.get("subnet") if isinstance(app_network, dict) else None
     if isinstance(subnet, str) and not any(p.startswith("app_network") for p in out):
         from address_plan import PlanError, plan  # noqa: PLC0415 (same directory)
 
@@ -55,6 +56,11 @@ def problems(declaration: object, schema: dict) -> list[str]:
             plan(subnet)
         except (PlanError, ValueError) as exc:
             out.append(f"app_network/subnet: {exc}")
+    registry = declaration.get("image_registry") if isinstance(declaration, dict) else None
+    if isinstance(registry, dict) and registry.get("credential") is not None:
+        # Refused, not ignored: no role logs in to a registry yet, so a declared credential would silently
+        # have no effect (explicit over silent defaults; code review, 2026-12-07).
+        out.append("image_registry/credential: a private-registry credential is not supported in this release; declare null")
     text = json.dumps(declaration)
     for pattern in CREDENTIAL_PATTERNS:
         if pattern.search(text):

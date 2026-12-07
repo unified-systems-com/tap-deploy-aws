@@ -28,12 +28,18 @@ ExecStartPre=/usr/bin/docker run --rm --network=none --user {{ tap_web_uid }}:{{
 {% endif %}
 ExecStart=/usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml up -d --wait
 {% if tap_staged_queue_available %}
-# Stage 3 on EVERY start, not only from a play (req-tap-aws-runtime-8): `up --wait` has already waited for
-# web's readiness health check, so the host fires stage 3 and waits until it is confirmed. Before this, a
-# reboot of x1 came back healthy with no scheduler or default workers: "stage 3 not fired" (2026-12-07).
-# No start timeout is set here; a oneshot unit has none by default, and none is chosen without a measure.
-ExecStartPost=/usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py queue_stage fire
-ExecStartPost=/bin/sh -c 'until /usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py queue_stage confirm; do sleep 5; done'
+# Stage 3 on a start no play is driving (req-tap-aws-runtime-8): a reboot, or a manual restart. A x1 reboot
+# came back with no scheduler or default workers, "stage 3 not fired" (2026-12-07). When a play holds the
+# host lock, the play fires stage 3 itself after it boots the record and passes the health gate, so the
+# unit leaves it alone and keeps the staged order (code review, 2026-12-07). `up --wait` has already
+# waited for web's readiness check. The confirm loop is bounded by the same health-gate budget the plays
+# use (tap_health_gate_seconds); past it the start fails and systemd reports the unit failed. `$$` and
+# `%%` are systemd's escapes for the shell's `$` and `%`.
+ExecStartPost=/bin/sh -c 'flock -n {{ tap_lock_file }} true || exit 0; \
+  /usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py queue_stage fire || exit 1; \
+  end=$$(( $$(date +%%s) + {{ tap_health_gate_seconds }} )); \
+  until /usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml exec -T web {{ tap_web_python }} manage.py queue_stage confirm; do \
+    [ "$$(date +%%s)" -lt "$$end" ] || { echo "stage 3 not confirmed within {{ tap_health_gate_seconds }} s"; exit 1; }; sleep 5; done'
 {% endif %}
 ExecStop=/usr/bin/docker compose -f {{ tap_runtime_dir }}/compose.yml down
 

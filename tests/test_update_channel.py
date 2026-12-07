@@ -21,3 +21,13 @@ def test_recap_is_found_by_its_counters_not_by_position():
     body = _update_tap_source()
     assert "tail -1" not in body
     assert "grep 'ok='" in body
+
+
+def test_update_tap_prepares_under_the_host_lock():
+    body = _update_tap_source()
+    assert "flock -n {LOCK_FILE}" in body
+    assert CLI.index("ALIVE=") < CLI.index("PLAY RECAP/,$p")
+
+
+def test_update_tap_needs_only_terraform_and_aws_on_the_runner():
+    assert '"ansible-playbook", "ssh-keygen"' not in CLI

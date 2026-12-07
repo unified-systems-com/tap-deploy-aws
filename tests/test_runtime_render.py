@@ -173,7 +173,16 @@ def test_web_sends_visitors_to_the_declared_login_page():
 def test_every_stack_start_fires_and_confirms_stage_3():
     """A reboot must bring the scheduler and default workers back without a play (x1, 2026-12-07)."""
     unit = (ROOT / "playbook/roles/stack/templates/tap-stack.service.j2").read_text()
-    post = [line for line in unit.splitlines() if line.startswith("ExecStartPost=")]
-    assert any("queue_stage fire" in line for line in post)
-    assert any("queue_stage confirm" in line for line in post)
+    post = unit[unit.index("ExecStartPost="):]  # one command, continued over several lines
+    assert "queue_stage fire" in post
+    assert "queue_stage confirm" in post
+
+
+
+def test_the_unit_leaves_stage_3_to_a_running_play_and_bounds_its_confirm():
+    """A play boots the record before stage 3; the unit must not fire first (code review, 2026-12-07)."""
+    unit = (ROOT / "playbook/roles/stack/templates/tap-stack.service.j2").read_text()
+    post = "\n".join(line for line in unit.splitlines() if not line.startswith("#"))
+    assert "flock -n {{ tap_lock_file }} true || exit 0" in post
+    assert "{{ tap_health_gate_seconds }}" in post
 
