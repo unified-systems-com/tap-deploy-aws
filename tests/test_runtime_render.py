@@ -209,4 +209,6 @@ def test_a_public_zone_writes_validation_and_alias_records_and_refuses_an_intern
     assert "validation_record_fqdns = var.public_zone == null ? null" in alb
     assert 'resource "aws_route53_record" "public_hostname"' in alb
     assert "condition     = local.ingress_public" in alb
+    assert "!data.aws_route53_zone.public[0].private_zone" in alb
+    assert "allow_overwrite" not in alb.split('resource "aws_route53_record" "acm_validation"')[1].split("resource ")[0].replace("# No allow_overwrite", "")
 
