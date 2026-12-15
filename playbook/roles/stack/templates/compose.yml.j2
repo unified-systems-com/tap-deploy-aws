@@ -85,6 +85,9 @@ services:
       TAP_PLUGIN_DATA_ROOT: /var/lib/tap/plugin-data
       # The host fires stage 3 after the health gate (req-tap-aws-runtime-8; tap#1488). Required, no default.
       TAP_QUEUE_STAGE3_TRIGGER: host
+      # The workflow queue's pool size (tap Q128a, George 2026-12-14): required by tap's entrypoint, no default.
+      # 4 is the declared pool; an older image ignores the variable.
+      TAP_WORKFLOW_POOL: "4"
       # The bootstrap secret source (req-tap-aws-secrets, aws-box Q96d): the entrypoint word-splits this
       # into `uv pip install --python /app/.venv ...` ahead of pre-boot, so the pinned wheel and its
       # closure install hash-checked into the venv volume; a differing hash fails the start.
