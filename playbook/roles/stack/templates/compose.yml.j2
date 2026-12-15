@@ -99,6 +99,11 @@ services:
       # sets X-Forwarded-Proto https.
       TAP_SECURE_PROXY_SSL_HEADER: "HTTP_X_FORWARDED_PROTO,https"
       TAP_TRUSTED_PROXY_IPS: "{{ tap_app_plan.fixed.nginx }}/32"
+      # The client address (tap#706, req-tap-serving-proxy-5/-6): one proxy TAP sees, tap-nginx, which
+      # resolves the ALB's X-Forwarded-For itself (set_real_ip_from the ALB subnets) and sends exactly one
+      # entry, $remote_addr. So TAP reads the rightmost entry, and only from the address above. Required by
+      # tap images from that change on (no default); older images ignore it, so this lands first.
+      TAP_TRUSTED_PROXY_COUNT: "1"
       # The app secrets role, through the host's container-credentials service (tap#1499): the SDKs'
       # standard container provider. 169.254.170.2:80 is DNATed on the app bridge to the service.
       AWS_CONTAINER_CREDENTIALS_FULL_URI: http://169.254.170.2{{ tap_creds_path }}

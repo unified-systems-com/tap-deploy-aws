@@ -68,6 +68,14 @@ def test_gunicorn_trusts_forwarded_headers_only_from_the_edge():
     assert "FORWARDED_ALLOW_IPS" not in web
 
 
+def test_the_client_address_is_read_from_the_one_edge_entry():
+    """tap-nginx sends one X-Forwarded-For entry ($remote_addr), so tap counts one proxy (tap#706)."""
+    web = _render()["services"]["web"]["environment"]
+    assert web["TAP_TRUSTED_PROXY_COUNT"] == "1"
+    # The count is read only from the one address that may send the header: the edge's, alone.
+    assert web["TAP_TRUSTED_PROXY_IPS"] == "172.30.255.2/32"
+
+
 def test_the_edge_tmpfs_and_logs_are_deliberately_unbounded():
     nginx = _render()["services"]["nginx"]
     assert not any("size=" in m for m in nginx["tmpfs"])
