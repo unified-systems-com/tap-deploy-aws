@@ -64,6 +64,13 @@ the module grants transcript read to its break-glass role and to no other role i
 IAM restriction, not a hard boundary: an account administrator can still read the log group. A
 dedicated key for it was judged overkill (Q72, 2026-12-03).
 
+## Upgrading the box
+
+Before the box takes a new tap release, read that release's section of tap's
+[docs/UPGRADING.md](https://github.com/unified-systems-com/tap/blob/main/docs/UPGRADING.md):
+it lists the one-time steps an existing deployment must take (new required settings,
+database volume resets), each with how to check it worked.
+
 ## Running the example
 
 ```sh
