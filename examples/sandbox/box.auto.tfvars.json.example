@@ -145,6 +145,7 @@
         "source": "input",
         "version": 1
       }
-    }
+    },
+    "public_zone": null
   }
 }

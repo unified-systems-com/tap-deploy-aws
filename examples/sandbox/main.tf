@@ -56,6 +56,7 @@ module "box" {
   ingress                     = var.declaration.ingress
   tls                         = var.declaration.tls
   private_zone                = var.box.private_zone
+  public_zone                 = var.box.public_zone
   kms                         = var.declaration.kms
   imds                        = var.declaration.imds
   fips                        = var.declaration.fips

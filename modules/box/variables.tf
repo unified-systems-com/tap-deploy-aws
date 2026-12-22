@@ -152,6 +152,13 @@ variable "private_zone" {
   }
 }
 
+variable "public_zone" {
+  description = "The Route 53 public hosted zone the module writes this box's public records into (aws-box, 2026-12-07): null leaves them to the operator (the acm_validation_records output and a CNAME to alb_dns_name), or { zone_id } has the module write the certificate's DNS validation records and the hostname's alias to the ALB, so a launch needs no manual DNS step. Required, no default. A zone requires a public ALB (ingress not \"internal\") and a hostname inside the zone."
+  type = object({
+    zone_id = string
+  })
+}
+
 variable "kms" {
   description = "Which key encrypts the box's data (req-tap-aws-kms): aws-managed, or customer with the key's ARN."
   type = object({
