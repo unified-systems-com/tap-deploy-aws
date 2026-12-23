@@ -31,9 +31,14 @@ Terraform launch in the places below, each stated here rather than as an excepti
 
 The appliance adopts only these host requirements: from
 [`req-tap-aws-data-volume`](spec-tap-deploy-aws-host.md#the-data-volume), its layout table without the
-`src/tap/` checkout row and its criteria `-1` and `-4` (not `-2`, which describes the staging runtime, nor
-`-3`, since encryption is the buyer's duty, Q14);
-and [`req-tap-aws-postgres`](spec-tap-deploy-aws-host.md#postgres-in-the-shipped-container). A host requirement not in that list
+`src/tap/` checkout row, its criterion `-1`, and the mount rule of `-4` (`/var/lib/tap/plugin-data`
+is a separate mount, and with it detached the stack does not start), but not `-4`'s Terraform-created,
+declaration-sized volume, which the appliance replaces with the blank plugin data volume in its block
+device mapping ([`req-tap-aws-appliance-build-4`](#one-command-builds-the-image)); not `-2`, which
+describes the staging runtime; and not `-3`, since encryption is the buyer's duty (Q14); and from
+[`req-tap-aws-postgres`](spec-tap-deploy-aws-host.md#postgres-in-the-shipped-container), the shipped
+`tap-db` container with no added tuning, where the two Postgres settings the host takes from the
+declaration are the image's fixed values instead, since the appliance has no declaration. A host requirement not in that list
 does not apply to the appliance until this spec adopts it; among those are the TLS edge, the identity
 provider, staging changes, pipeline pushes, backups, the update requirements (Postgres major upgrades
 included) and host FIPS. Updates
