@@ -1,9 +1,14 @@
 # tap-deploy-aws
 
 TAP's single-box AWS deployment: one EC2 instance from a **stock Amazon Linux image**, provisioned by
-Terraform and configured on the host by Ansible, driven by one CLI that CI calls. No AMI build, no
-Packer, no CloudFormation. Canon: `specs/spec-tap-deploy-aws.md` in
-[unified-systems-com/tap](https://github.com/unified-systems-com/tap) (requirement IDs `req-tap-aws-*`).
+Terraform and configured on the host by Ansible, driven by one CLI that CI calls. A second route, a
+standalone AWS Marketplace appliance image, is specified and not yet built. Canon: [`specs/`](specs/) in this
+repository since 2026-12-23 (requirement IDs `req-tap-aws-*`): the Terraform launch
+([`spec-tap-deploy-aws.md`](specs/spec-tap-deploy-aws.md)), configuration on the host
+([`spec-tap-deploy-aws-host.md`](specs/spec-tap-deploy-aws-host.md)) and the Marketplace launch
+([`spec-tap-deploy-aws-marketplace.md`](specs/spec-tap-deploy-aws-marketplace.md)). Six requirements that
+TAP's own code implements stay in tap, in
+[`spec-tap-deploy-aws-core.md`](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md).
 
 Status: **phase 1 in progress** (tap#1472). Steps marked `PENDING tap#NNNN` depend on a core TAP change
 that has not merged yet and refuse to run rather than skip silently.
