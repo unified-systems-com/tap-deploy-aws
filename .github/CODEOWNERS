@@ -1,2 +1,9 @@
-# The human who owns this repository.
-* @notgeorge
+# Q18b (2026-12-23): code-owner approval is required only where this repository defines what
+# it must do, and for the file that says so. Everything else merges on green after review.
+#
+# specs/ is the canon for the AWS deployment (Q16), and .github/ai-review-facts.md is what
+# the AI review loads as trusted facts. A change to either changes the rules every later
+# review checks against, so it needs the owner's approval.
+/specs/                     @notgeorge @criticalsec
+/.github/ai-review-facts.md @notgeorge @criticalsec
+/.github/CODEOWNERS         @notgeorge @criticalsec
