@@ -1,6 +1,6 @@
 # TAP On One AWS Instance: Configuration On The Host
 
-**Canon here since 2026-12-23.** This spec moved from [unified-systems-com/tap](https://github.com/unified-systems-com/tap) by the maintainer's ruling (Q16; Issue# 2109 - tap). Six requirements that TAP's own code implements stay in tap, in [`spec-tap-deploy-aws-core.md`](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md); their identifiers are unchanged.
+**Canon here since 2026-12-23.** This spec moved from [unified-systems-com/tap](https://github.com/unified-systems-com/tap) by the maintainer's ruling (Q16; Issue# 2109 - tap). Six requirements that TAP's own code cites stay in tap, in [`spec-tap-deploy-aws-core.md`](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md); their identifiers are unchanged.
 
 Part of the single-instance AWS deployment. The deployment's philosophy, goals, build order, sources,
 conflicts, future and open decisions live in [`spec-tap-deploy-aws.md`](spec-tap-deploy-aws.md); this spec holds what the
@@ -164,19 +164,19 @@ measurement, not assumed.
 ----
 RID: `req-tap-aws-boot-record`
 
-This requirement lives in tap, because TAP's own code and tests implement it: [Booting A Customer Record](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#booting-a-customer-record). Its identifier is unchanged.
+This requirement lives in tap, because TAP's own code cites it: [Booting A Customer Record](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#booting-a-customer-record). Its identifier is unchanged.
 
 ### Secrets From Secrets Manager, In Memory Only
 ----
 RID: `req-tap-aws-secrets`
 
-This requirement lives in tap, because TAP's own code and tests implement it: [Secrets From Secrets Manager, In Memory Only](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#secrets-from-secrets-manager-in-memory-only). Its identifier is unchanged.
+This requirement lives in tap, because TAP's own code cites it: [Secrets From Secrets Manager, In Memory Only](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#secrets-from-secrets-manager-in-memory-only). Its identifier is unchanged.
 
 ### The Staging Runtime
 ----
 RID: `req-tap-aws-runtime`
 
-This requirement lives in tap, because TAP's own code and tests implement it: [The Staging Runtime](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#the-staging-runtime). Its identifier is unchanged.
+This requirement lives in tap, because TAP's own code cites it: [The Staging Runtime](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#the-staging-runtime). Its identifier is unchanged.
 
 ### Working On The Staging Box
 ----
@@ -371,7 +371,7 @@ Manager entry; a replacement points at the box it replaces, and the replaced box
 ----
 RID: `req-tap-aws-first-admin`
 
-This requirement lives in tap, because TAP's own code and tests implement it: [The First Admin Comes From The Identity Provider](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#the-first-admin-comes-from-the-identity-provider). Its identifier is unchanged.
+This requirement lives in tap, because TAP's own code cites it: [The First Admin Comes From The Identity Provider](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#the-first-admin-comes-from-the-identity-provider). Its identifier is unchanged.
 
 ### Identity Provider At First Boot
 ----
@@ -530,7 +530,7 @@ Marketplace appliance it is the supported road to TAP
 ----
 RID: `req-tap-aws-tls-edge`
 
-This requirement lives in tap, because TAP's own code and tests implement it: [The TLS Edge (`tap-nginx`)](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#the-tls-edge-tap-nginx). Its identifier is unchanged.
+This requirement lives in tap, because TAP's own code cites it: [The TLS Edge (`tap-nginx`)](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#the-tls-edge-tap-nginx). Its identifier is unchanged.
 
 ### Renewal Is Watched
 ----

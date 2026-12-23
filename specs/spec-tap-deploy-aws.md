@@ -1,6 +1,6 @@
 # TAP On One AWS Instance
 
-**Canon here since 2026-12-23.** This spec moved from [unified-systems-com/tap](https://github.com/unified-systems-com/tap) by the maintainer's ruling (Q16; Issue# 2109 - tap). Six requirements that TAP's own code implements stay in tap, in [`spec-tap-deploy-aws-core.md`](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md); their identifiers are unchanged.
+**Canon here since 2026-12-23.** This spec moved from [unified-systems-com/tap](https://github.com/unified-systems-com/tap) by the maintainer's ruling (Q16; Issue# 2109 - tap). Six requirements that TAP's own code cites stay in tap, in [`spec-tap-deploy-aws-core.md`](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md); their identifiers are unchanged.
 
 **Three files since 2026-12-22 (Issue# 2109 - tap).** This file holds the deployment's philosophy, goals,
 build order, sources, conflicts, future and open decisions, and the requirements of the Terraform launch.
@@ -759,7 +759,7 @@ from ([`req-tap-aws-boot-record`](https://github.com/unified-systems-com/tap/blo
 ----
 RID: `req-tap-aws-tls`
 
-This requirement lives in tap, because TAP's own code and tests implement it: [TLS Modes](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#tls-modes). Its identifier is unchanged.
+This requirement lives in tap, because TAP's own code cites it: [TLS Modes](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md#tls-modes). Its identifier is unchanged.
 
 ### Retention And Copies
 ----

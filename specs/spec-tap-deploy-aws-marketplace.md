@@ -1,6 +1,6 @@
 # TAP On One AWS Instance: Marketplace Launch
 
-**Canon here since 2026-12-23.** This spec moved from [unified-systems-com/tap](https://github.com/unified-systems-com/tap) by the maintainer's ruling (Q16; Issue# 2109 - tap). Six requirements that TAP's own code implements stay in tap, in [`spec-tap-deploy-aws-core.md`](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md); their identifiers are unchanged.
+**Canon here since 2026-12-23.** This spec moved from [unified-systems-com/tap](https://github.com/unified-systems-com/tap) by the maintainer's ruling (Q16; Issue# 2109 - tap). Six requirements that TAP's own code cites stay in tap, in [`spec-tap-deploy-aws-core.md`](https://github.com/unified-systems-com/tap/blob/main/specs/spec-tap-deploy-aws-core.md); their identifiers are unchanged.
 
 Part of the single-instance AWS deployment. The deployment's philosophy, goals, build order, sources,
 conflicts, future and open decisions live in [`spec-tap-deploy-aws.md`](spec-tap-deploy-aws.md); this spec holds the AWS
