@@ -161,7 +161,9 @@ usage instructions say, before any launch step, to turn on EBS encryption by def
 choose encrypted volumes at launch, and that the appliance does not check it, because it cannot see a
 volume's encryption without an instance role it otherwise does not need. The image is
 registered with IMDSv2 required (`--imds-support v2.0`) and with a name and description that match the
-listing.
+listing. That sets the image's default only: a launch parameter or an account setting can still allow
+IMDSv1, so the usage instructions tell the buyer to keep `HttpTokens=required` at launch, and the
+listing does not claim more than the image default.
 
 The build runs end to end in a GitHub Actions workflow in `tap-deploy-aws`, beside the playbook it runs
 (George, Q11, 2026-12-22). It reaches AWS only through GitHub's OIDC tokens, assuming a role that highbar's
@@ -187,7 +189,7 @@ machine ID and any SSM registration reset; no registry login left behind.
 | --- | --- | :---: | --- | --- |
 | req-tap-aws-appliance-build-1 | One Command, Pinned | Proposed | One command builds the image; its log names the base AMI ID, the deploy commit and every image digest, and a second build from the same inputs uses the same ones. | |
 | req-tap-aws-appliance-build-2 | Nothing Of TAP's State | Proposed | A mounted snapshot of the built image holds no Postgres data directory, installation state, `.env` file, SSH host key, `authorized_keys` content, shell history or registry credential, and its machine ID is empty. | |
-| req-tap-aws-appliance-build-3 | Registered As Marketplace Needs | Proposed | The image is EBS-backed, HVM, x86_64, with unencrypted snapshots and IMDSv2 required. | |
+| req-tap-aws-appliance-build-3 | Registered As Marketplace Needs | Proposed | The image is EBS-backed, HVM, x86_64, with unencrypted snapshots, and registered with IMDSv2 required as its default (`--imds-support v2.0`). | Launch settings can override the default; see the usage instructions |
 | req-tap-aws-appliance-build-4 | Two Blank Volumes | Proposed | The image's block device mapping declares the data volume and the plugin data volume, both blank, and a launch with neither changed mounts each at its host-layout path. | Q10, 2026-12-22 |
 | req-tap-aws-appliance-build-5 | Built On GitHub, No Stored Secret | Proposed | The image is built by the `tap-deploy-aws` workflow through OIDC from the protected `ami-build` environment; the repository, its secrets and the build host hold no AWS access key; the job that holds the role's credentials checks out only the `main` commit that triggered it and runs only that commit's build entry point, with every action pinned by commit SHA; a run from a fork or an unapproved environment cannot assume the role, and the `ami-build` environment deploys only from the protected `main` branch, so an approved run from any other ref cannot assume it either; a different workflow file, even on `main` in the same environment, cannot assume it, and the build workflow declares no `workflow_call` trigger. | X3; Q11 and Q12, 2026-12-22 |
 
